@@ -469,6 +469,7 @@ document.querySelectorAll("article h2").forEach(h=>cueObs.observe(h));
 
 /* ---------- code popup (level 0) ---------- */
 const cpop=document.getElementById("cpop"); let cTimer=null, cActive=null, cPinned=false;
+let cPath=null, cRaf=0;   /* the line from the term to the box */
 function showCode(el){
   hideVideo(true); closeDefs(1);
   if(cActive && cActive!==el) cActive.classList.remove("active");
@@ -477,16 +478,32 @@ function showCode(el){
   cpop.classList.add("show");
   placeCode(el);
   const first=cpop.querySelector(".ln.hl"); if(first) cpop.scrollTop = Math.max(0, first.offsetTop-60);
+  cancelAnimationFrame(cRaf); drawCodeWire();
+}
+/* a curve from the term to the box, like the other boxes have; none if the box covers the term */
+function drawCodeWire(){
+  if(!cActive || !cpop.classList.contains("show")) return;
+  if(!cPath){ cPath=document.createElementNS("http://www.w3.org/2000/svg","path"); wire2.appendChild(cPath); }
+  const a=cActive.getBoundingClientRect(), c=cpop.getBoundingClientRect();
+  const midX=x=>Math.min(Math.max(x, c.left+30), c.right-30);
+  let p="", x1, y1, x2, y2, k;
+  if(c.top >= a.bottom + 8){ x1=a.left+a.width/2; y1=a.bottom; x2=midX(x1); y2=c.top; k=(y2-y1)/2; p=`M${x1},${y1} C${x1},${y1+k} ${x2},${y2-k} ${x2},${y2}`; }
+  else if(c.bottom <= a.top - 8){ x1=a.left+a.width/2; y1=a.top; x2=midX(x1); y2=c.bottom; k=(y1-y2)/2; p=`M${x1},${y1} C${x1},${y1-k} ${x2},${y2+k} ${x2},${y2}`; }
+  else if(c.left >= a.right + 16){ x1=a.right; y1=a.top+a.height/2; x2=c.left; y2=Math.min(c.top+18, c.bottom-18); k=Math.max(40,(x2-x1)/2); p=`M${x1},${y1} C${x1+k},${y1} ${x2-k},${y2} ${x2},${y2}`; }
+  else if(c.right <= a.left - 16){ x1=a.left; y1=a.top+a.height/2; x2=c.right; y2=Math.min(c.top+18, c.bottom-18); k=Math.max(40,(x1-x2)/2); p=`M${x1},${y1} C${x1-k},${y1} ${x2+k},${y2} ${x2},${y2}`; }
+  cPath.setAttribute("d", p);
+  cRaf=requestAnimationFrame(drawCodeWire);
 }
 function placeCode(el){
   const r=el.getBoundingClientRect(), w=cpop.offsetWidth, h=cpop.offsetHeight;
   let left=Math.max(16, Math.min(r.left, innerWidth-w-16));
-  let top=r.bottom+10; if(top+h>innerHeight-12) top=Math.max(12, Math.min(r.top-h-10, innerHeight-h-12));
+  let top=r.bottom+34; if(top+h>innerHeight-12) top=Math.max(12, Math.min(r.top-h-34, innerHeight-h-12));
   cpop.style.left=left+"px"; cpop.style.top=top+"px";
 }
 function hideCode(force){
   if(cPinned && !force) return; cPinned=false;
   clearTimeout(cTimer); closeDefs(1);
+  cancelAnimationFrame(cRaf); if(cPath) cPath.setAttribute("d","");
   cpop.classList.remove("show"); if(cActive){cActive.classList.remove("active"); cActive=null;}
 }
 document.querySelectorAll(".cref[data-snip]").forEach(el=>{
@@ -624,9 +641,7 @@ document.addEventListener("click", e=>{
   }
   else if(box) setPin(Math.max(pinLevel, +box.dataset.level));
   else if(!e.target.closest("#cpop, .cref")){
-    const held = pinHeldCode;
-    setPin(0); closeDefs(1);
-    if(held) hideCode(true);
+    setPin(0); closeDefs(1); hideCode(true);   /* however the code window was kept open */
     return;
   }
   /* a kept box that started in the code window keeps that window open as well */

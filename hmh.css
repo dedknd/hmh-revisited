@@ -142,8 +142,15 @@ nav.threads a:hover{text-decoration:underline}
 .idoc td:first-child{border:0;color:var(--code-line);text-align:right}
 
 /* community question popup */
+/* forum questions: the list at the end of each page, and the jump target when a Q is clicked */
+.q{margin:0 0 1.1em;padding:.2em 0 .1em .9em;border-left:3px solid rgba(128,128,128,.35)}
+.q p{margin:.35em 0 0}
+.q .qm{display:block;font-size:.82em;opacity:.75}
+.q:target{border-left-color:var(--accent);background:var(--accent-soft)}
+.q .qm a,sup .fn{color:var(--accent)}
+sup .fn{font-size:.85em;margin-left:2px;text-decoration:none}
 .q.qpop{position:fixed;z-index:47;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;margin:0;padding:.8em 1em;
-  background:var(--code-head);border:1px solid var(--wire);border-left-width:3px;border-radius:10px;box-shadow:0 12px 36px rgba(0,0,0,.45);font-size:.92em}
+  background:var(--code-head);border:1px solid var(--rule);border-left:3px solid var(--wire);border-radius:10px;box-shadow:0 12px 36px rgba(0,0,0,.45);font-size:.92em}
 .q.qpop p{margin:.45em 0 0}
 sup .fn{padding:2px 3px}
 

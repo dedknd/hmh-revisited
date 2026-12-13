@@ -51,7 +51,7 @@ html.hmn .vref{border-radius:2px;border:1px solid var(--accent);color:var(--fg)}
 html.hmn .vref:hover, html.hmn .vref.active{color:var(--bg)}
 html.hmn .q{border-left-color:var(--rule)}
 html.hmn .q:target{border-left-color:var(--accent);background:var(--accent-soft)}
-html.hmn .q.qpop{background:var(--panel)}
+html.hmn .q.qpop{background:var(--panel);border-color:var(--rule);border-left-color:var(--wire)}
 html.hmn .q .qm a, html.hmn sup .fn{color:var(--accent)}
 /* everything in the panel uses the full column, which is as wide as the widest code block (theme.js) */
 html.hmn p, html.hmn li{text-wrap:pretty}
