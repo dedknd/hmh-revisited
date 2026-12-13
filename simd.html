@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en" class="hmn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handmade Hero: SIMD</title>
+<link rel="stylesheet" href="hmh.css">
+<link rel="stylesheet" href="viz.css">
+<style>
+  .q{margin:0 0 1.1em;padding:.2em 0 .1em .9em;border-left:3px solid rgba(128,128,128,.35)}
+  .q p{margin:.35em 0 0}
+  .q .qm{display:block;font-size:.82em;opacity:.75}
+  .q:target{border-left-color:var(--accent);background:var(--accent-soft)}
+  .q .qm a,sup .fn{color:var(--accent)}
+  sup .fn{font-size:.85em;margin-left:2px;text-decoration:none}
+  article p a[href^="https://www.intel.com"]{color:var(--accent)}
+  ol.steps{margin:.4em 0 1em}
+  ol.steps li{margin:.15em 0}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="theme.js"></script>
+</head>
+<body>
+
+<div id="banner"><b>Sound is off.</b> Click anywhere on the page once and hover videos will play <b>with sound</b>. (Browsers require one click first.)</div>
+
+<div class="page">
+<article id="article">
+  <nav class="threads"><a href="index.html">← Memory</a><b>SIMD</b><a href="threads.html">Threads →</a></nav>
+  <div class="eyebrow">Handmade Hero · thread 2 · days 112 → 599</div>
+  <h1>SIMD: doing four pixels for the price of one</h1>
+  <p class="srcnote">Every factual statement on this page comes from the episodes, that day's source code or the community forums, except the closing “Today” section. Most are linked where they are made; the rest describe the code shown beside them or sum up the linked sections above. A <span class="qref" tabindex="0" data-q="#models">large language model</span> did much of the gathering and summarizing: it went through the source snapshots of about 600 days, the episode guide and 2,540 forum threads, and drafted the text in its own words. It was told to keep strictly to that material and to add a disclaimer wherever it added something itself.</p>
+  <div class="q" id="models" hidden><b>Models used</b> <span class="qm">Anthropic’s Claude, through Claude Code · December 9–13, 2026</span>
+  <p><b>Claude Sonnet 5.5</b> (<code>claude-sonnet-5-5</code>), December 9–12, 609 replies, all at effort medium, 34% of its output reasoning: the first versions of the pages, the first forum search and the first forum questions.</p>
+  <p><b>Claude Opus 5.5</b> (<code>claude-opus-5-5</code>), from December 12, about 730 replies, 608 at effort medium, then about 120 at high from December 13, 32% of its output reasoning: fact checks and rewrites of all three pages, and later work on the hover boxes and diagrams.</p>
+  <p><b>Claude Haiku 5.5</b> (<code>claude-haiku-5-5</code>), 9 replies at effort medium, 19% of its output reasoning: three short helper runs, started by the other two, that read web pages: Microsoft Learn on threading, an episode guide page and an article on multi-core processors. The other two also searched the web themselves.</p>
+  <p>“Effort” is the Claude Code setting for how much a model may reason before it answers: low, medium, high, xhigh or max. Within it, each model decides per reply how much to think. The percentages say how much of each model’s output was this reasoning. Counts are from the Claude Code session logs, as of December 13.</p></div>
+  <p class="sub">Hover the <span class="cref" data-snip="setup118">dotted terms</span> for code and the <a class="vref" data-day="0" data-t="0:53" data-label="Handmade Hero announcement trailer" href="#">purple tags</a> for video. Inside code, every underlined intrinsic explains itself on hover, for example <code>_mm_shuffle_epi8</code>. The diagrams are live: step through them. A small raised <sup><a class="fn" href="#q1">Q</a></sup> with a number marks a forum question about that passage, mostly from the Handmade Hero forum and often about the very episode: hover it to read the question and answer, or click to jump to the full list at the end.</p>
+
+  <div class="qctl">
+    <label for="q">Video quality</label>
+    <input id="q" type="range" min="0" max="4" step="1" value="3" aria-label="Video quality">
+    <span class="qticks"><i>auto</i><i>360p</i><i>480p</i><i>720p</i><i>1080p</i></span>
+    <output id="qout" for="q"></output>
+  </div>
+  <label class="pctl"><input type="checkbox" id="pre" checked> Preload nearby videos in the background <span>(instant playback; uses bandwidth)</span></label>
+
+  <p class="lead">By day 112 the game draws its sprites with a software renderer. The episodes that follow speed up its pixel loop by having the processor do the same arithmetic on four numbers at once, after rearranging the data so that it can.</p>
+
+  <div data-viz="add"></div>
+
+  <p>Those four slots are called <em>lanes</em>, the registers that hold them are 128 bits wide, and the C functions that map onto the instructions are called <em>intrinsics</em>. Everything below is some variation of: get data into lanes, do math, get it back out.</p>
+
+
+  <h2><small>Days 112 – 113</small>First, find out what you are paying</h2>
+  <p>No intrinsics yet. Casey starts with a blackboard model of the machine: wide math <a class="vref" data-day="112" data-t="5:28" data-label="Blackboard: Math operations done wide (SIMD)" href="#">5:28</a>, what a cycle is worth <a class="vref" data-day="112" data-t="22:05" data-label="You should always know how many cycles you have to work with" href="#">22:05</a>, and the difference between latency and throughput, explained with laundry <a class="vref" data-day="112" data-t="34:36" data-label="Blackboard: Why pipeline? (Doing the laundry)" href="#">34:36</a>.</p>
+  <p>Then he measures. A cycle counter goes around the renderer <a class="vref" data-day="113" data-t="10:22" data-label="Add __rdtsc cycle counts" href="#">10:22</a> and confirms that one function, the one that fills pixels, is the problem <a class="vref" data-day="113" data-t="33:34" data-label="Confirm that DrawRectangleSlowly is the culprit" href="#">33:34</a>. From here the unit of progress is <b>cycles per pixel</b>.<sup><a class="fn" href="#q1">Q1</a></sup></p>
+
+  <h2><small>Day 114</small>Flatten the routine</h2>
+  <p>Casey copies the function and takes every convenience out of it: vector types become loose floats, helper calls are pasted inline <a class="vref" data-day="114" data-t="18:02" data-label="Flatten the routine" href="#">18:02</a>. What is left is a list of additions and multiplications that can be translated one line at a time. Then he sketches the plan for going wide <a class="vref" data-day="114" data-t="44:01" data-label="Blackboard: What is our 'wide' strategy?" href="#">44:01</a>.</p>
+  <p>The comments in the day 118 code name the stages the routine goes through for every pixel:</p>
+  <ol class="steps">
+    <li>Work out where the pixel lands on the texture: two coordinates, <code>U</code> and <code>V</code>, each a dot product.</li>
+    <li>If either is outside 0 to 1, the pixel is not part of the sprite.</li>
+    <li>Read the four texels around that spot.</li>
+    <li>Convert them from the stored sRGB values to linear brightness by <b>squaring</b>. The real sRGB curve is closer to a power of 2.2, so this is a cheap approximation.</li>
+    <li>Blend the four texels by how close the spot is to each (<em>bilinear</em> filtering).</li>
+    <li>Multiply by a tint colour.</li>
+    <li>Read the pixel already on screen, convert it the same way, and blend: new + (1 − new alpha) × old. The texture’s colours are already multiplied by its alpha (<em>premultiplied</em>).</li>
+    <li>Take the square root to get back to sRGB, scale to 0–255 and pack the four channels into one 32-bit pixel.</li>
+  </ol>
+  <p>Every step except the third is arithmetic on independent numbers. The third reads from memory, and it is the one stage that never becomes SIMD (<a href="#scalar">below</a>).</p>
+
+  <h2><small>Day 115</small>How SIMD is introduced</h2>
+  <p>Day 115 starts with the hardware <a class="vref" data-day="115" data-t="1:52" data-label="Blackboard: SIMD on x64" href="#">1:52</a>, then <em>structure of arrays versus array of structures</em> <a class="vref" data-day="115" data-t="14:10" data-label="Blackboard: SOA vs AOS" href="#">14:10</a>.<sup><a class="fn" href="#q2">Q2</a></sup><sup><a class="fn" href="#q3">Q3</a></sup></p>
+
+  <div data-viz="layout"></div>
+
+  <p>Then he writes a few intrinsics as an experiment and looks at the registers in the debugger <a class="vref" data-day="115" data-t="31:07" data-label="Go to disassembly and look at the SIMD registers" href="#">31:07</a>. Loading four <em>different</em> values shows the order in which they land in the lanes <a class="vref" data-day="115" data-t="36:36" data-label="Note the order the values are loaded" href="#">36:36</a>.</p>
+
+  <div data-viz="set"></div>
+
+  <p>At the end of day 115 the loop steps four pixels at a time, but inside it are plain arrays of four and a <code>for</code> loop over <code>I</code>:</p>
+
+  <pre class="code" data-snip="chunk115" data-hl="7-10"></pre>
+  <pre class="code" data-snip="scalar115" data-hl="1-3"></pre>
+  <p class="cap">Day 115: four pixels per iteration, still scalar code.</p>
+
+  <h2><small>Day 116</small>Translate, one line at a time</h2>
+  <p>Now each array of four becomes one <code>__m128</code>, each <code>*</code> becomes <span class="cref" data-snip="wide116">_mm_mul_ps</span> <a class="vref" data-day="116" data-t="10:34" data-label="Write this in SIMD" href="#">10:34</a>. The clamp becomes a min and a max <a class="vref" data-day="116" data-t="47:17" data-label="_mm_min_ps and _mm_max_ps" href="#">47:17</a>.</p>
+
+  <pre class="code" data-snip="wide116" data-hl="3-6"></pre>
+
+  <p>He comments on how straightforward the conversion was <a class="vref" data-day="116" data-t="50:47" data-label="Reflect on the straightforwardness of this work" href="#">50:47</a>. By the guide’s labels the pixel cost goes from 243 cycles to 121 in this one episode.</p>
+
+  <h2><small>Days 117 – 118</small>Getting data in and out</h2>
+  <p>A pixel on screen is one 32-bit number with four channels packed in it. The math wants four registers, one per channel. Converting between the two takes shifts, ANDs, and conversions between integers and floats.</p>
+
+  <div data-viz="unpack"></div>
+
+  <pre class="code" data-snip="unpack118"></pre>
+
+  <p>Packing goes the other way. On day 117 Casey first works out an interleaving scheme at the blackboard <a class="vref" data-day="117" data-t="5:34" data-label="Blackboard: Interleaving four SIMD values" href="#">5:34</a> and draws “structured art” into the registers to follow it in the debugger <a class="vref" data-day="117" data-t="29:47" data-label="Use structured art to see what's happening" href="#">29:47</a>. The code ends up using shift and OR instead <a class="vref" data-day="117" data-t="47:32" data-label="Bitwise OR and Shift these values" href="#">47:32</a>.</p>
+
+  <div data-viz="pack"></div>
+
+  <pre class="code" data-snip="pack118" data-hl="9-12"></pre>
+
+  <p>Then it crashes: the pixels being written are not on a 16-byte boundary <a class="vref" data-day="117" data-t="1:01:43" data-label="Note that we are writing unaligned" href="#">1:01:43</a>. For now the fix is the unaligned store, <code>_mm_storeu_si128</code>.<sup><a class="fn" href="#q4">Q4</a></sup> Day 127 comes back and makes the stores aligned after all (<a href="#aligned">below</a>).</p>
+
+  <h3>The branch that disappears</h3>
+  <p>Some of the four pixels are inside the sprite and some are not, and one instruction cannot take an <code>if</code> for lane 2 only. The answer on day 118 is to compute all four anyway and then choose <a class="vref" data-day="118" data-t="6:52" data-label="Blackboard: Combine old/new values" href="#">6:52</a>. A wide comparison produces the chooser directly <a class="vref" data-day="118" data-t="29:43" data-label="Using comparisons to generate WriteMask" href="#">29:43</a>.</p>
+
+  <div data-viz="mask"></div>
+
+  <pre class="code" data-snip="setup118" data-hl="12-15"></pre>
+  <p class="cap">Day 118. By the end of the episode the <code>if</code> is gone and the cost is close to 50 cycles per pixel <a class="vref" data-day="118" data-t="58:05" data-label="Working texel read, and... almost 50cy/pixel" href="#">58:05</a>.</p>
+
+  <p>SSE2 has a masked store, <code>_mm_maskmoveu_si128</code>, which writes only the bytes the mask selects. Day 118 leaves it in the code, switched off:</p>
+  <pre class="code" data-snip="maskmove118" data-hl="6"></pre>
+  <p>On day 119 Fabian explains why: it is a <em>non-temporal</em> store that goes around the cache, so it is slow for this <a class="vref" data-day="119" data-t="16:52" data-label="Fabian on why _mm_maskmoveu_si128 is so slow. Don't use it! It bypasses the cache." href="#">16:52</a>. The code keeps the load, blend and full four-pixel store instead.</p>
+
+  <h3 id="scalar">The part that stays scalar</h3>
+  <p>One stage never goes wide: reading the texels. The four pixels land on four unrelated places in the texture, and SSE has no instruction that loads from four different addresses. So the loop pulls the four addresses out of the register and does sixteen ordinary loads, four texels for each of four pixels:</p>
+  <pre class="code" data-snip="fetch118" data-hl="12-15"></pre>
+  <p>Casey says so at the time <a class="vref" data-day="119" data-t="15:50" data-label="Note: Texture fetches can't be done in SIMD" href="#">15:50</a>. The same limit comes back 430 episodes later in the lighting code. AVX2 did add a <em>gather</em> instruction for this, but a viewer who tried it found it much slower than this loop.<sup><a class="fn" href="#q5">Q5</a></sup></p>
+
+  <h2><small>Days 119 – 121</small>Is that as fast as it can go?</h2>
+  <p>Day 119 asks what the loop <em>should</em> cost. To count instructions without doing it by hand, Casey redefines the intrinsics as macros that increment a counter <a class="vref" data-day="119" data-t="7:58" data-label="Override the intrinsics with macros that count" href="#">7:58</a>:</p>
+
+  <pre class="code" data-snip="count119"></pre>
+
+  <p>Multiplying counts by published throughput gives an estimate that the real code <em>beats</em>, because the processor runs several instructions at once <a class="vref" data-day="119" data-t="42:55" data-label="Measured throughput is lower than the theoretical best" href="#">42:55</a>.<sup><a class="fn" href="#q6">Q6</a></sup> A viewer, Fabian, says the model is too simple <a class="vref" data-day="120" data-t="1:20" data-label="Fabian: counting throughput is not accurate" href="#">1:20</a>, and day 120 switches to Intel’s code analyzer, IACA <a class="vref" data-day="120" data-t="11:38" data-label="Running the IACA command line" href="#">11:38</a>.<sup><a class="fn" href="#q7">Q7</a></sup></p>
+  <p>His other suggestion is that the squaring does not need floats at all <a class="vref" data-day="120" data-t="20:44" data-label="Fabian: bilinear and squaring don't need floating point" href="#">20:44</a>. Treat the register as eight 16-bit numbers and one multiply squares twice as many channels:</p>
+
+  <pre class="code" data-snip="square121" data-hl="4,6"></pre>
+
+  <p>Fewer operations, and on day 120 it measures <em>eight cycles slower</em> <a class="vref" data-day="120" data-t="1:12:42" data-label="We're actually 8 cycles worse now" href="#">1:12:42</a>. The idea is still in the code on day 121, which goes on to load texels with <span class="cref" data-snip="fetch121">_mm_setr_epi32</span> <a class="vref" data-day="121" data-t="37:27" data-label="Use _mm_setr_ps as suggested by Fabian" href="#">37:27</a> and then splits the screen into tiles, the start of <a href="threads.html">multithreading</a>.<sup><a class="fn" href="#q8">Q8</a></sup></p>
+
+  <table class="tl">
+    <tr><th>Where</th><th>What the loop looks like</th><th style="text-align:right">cycles / pixel</th></tr>
+    <tr><td>Day 119, looking back</td><td>The original, readable function</td><td class="num">≈ 350</td></tr>
+    <tr><td>Day 116, start</td><td>Flattened, four-at-a-time shape, still scalar</td><td class="num">243</td></tr>
+    <tr><td>Day 116, end</td><td>Math is wide; loading and storing are not</td><td class="num">121</td></tr>
+    <tr><td>Day 118, mid</td><td>Wide store, write mask, no <code>if</code></td><td class="num">&lt; 70</td></tr>
+    <tr><td>Day 118, end</td><td>Texel unpacking wide too</td><td class="num">≈ 50</td></tr>
+  </table>
+  <p class="cap">Numbers are as the episode guide records them, measured on Casey’s machine at the time.<sup><a class="fn" href="#q9">Q9</a></sup> This is the last time the series measures in cycles per pixel. Later work is measured per ray cast and, at the very end, in seconds for a whole test run.</p>
+
+  <h2 id="aligned"><small>Days 121 – 127</small>Aligned after all</h2>
+  <p>Splitting the screen into tiles for multithreading brings back the alignment problem from day 117. Each thread fills one tile, and a tile edge can fall in the middle of a group of four pixels. Writing all four would then overwrite pixels that belong to another thread’s tile. The first answer, at the end of day 121, is a mask for the left edge <a class="vref" data-day="121" data-t="3:19:41" data-label="ClipMask" href="#">3:19:41</a>.</p>
+  <p>Day 127, “Aligning Rendering Memory”, finishes the job. It opens by confirming that the <code>_mm_sfence</code> he had thought necessary on day 125 is not needed <a class="vref" data-day="127" data-t="4:04" data-label="Confirm that _mm_sfence is unnecessary" href="#">4:04</a>, with a blackboard on how write-combining memory works <a class="vref" data-day="127" data-t="5:46" data-label="Blackboard: &quot;Write-Combining Memory&quot;" href="#">5:46</a>. Then the plan: tiles are made multiples of four pixels wide, the screen buffer’s rows are padded to multiples of 16 bytes <a class="vref" data-day="127" data-t="53:20" data-label="Align Buffer->Pitch to 16-bytes" href="#">53:20</a>, and every rectangle is rounded <em>outward</em> to whole groups of four. Then every load and store is on a 16-byte boundary and can use the aligned versions.</p>
+  <p>Rounding outward means the first and last group can include pixels that are not in the rectangle. Halfway through, he notices he only handles the right end <a class="vref" data-day="127" data-t="37:06" data-label="Moment of realisation: We're only clipping to the end, but don't handle clipping at the beginning" href="#">37:06</a>. The fix is one mask per edge, picked from a small table of shifted all-ones registers:</p>
+
+  <div data-viz="clip"></div>
+
+  <pre class="code" data-snip="clip127" data-hl="22-23,28-29"></pre>
+  <pre class="code" data-snip="clipadv127"></pre>
+  <p class="cap">Day 127. The clip mask is ANDed into the write mask, so it costs one instruction per group of four.</p>
+
+  <p>The day 127 logic has a gap. The first group only ever gets the start mask, so when a rectangle fits inside one group of four, the end mask is never applied. Day 355, while fixing a bug in rectangles three pixels wide or narrower, adds the missing AND for the solid-fill routine <a class="vref" data-day="355" data-t="1:42:06" data-label="Enable DrawRectangle() to AND the StartClipMask and EndClipMask together for rectangles <= 3 pixels wide" href="#">1:42:06</a>. In the day 599 code the textured routine, <code>DrawRectangleQuickly</code>, still has the day 127 version. A forum question asks whether that routine needs the clip mask at all, since the U/V test already masks pixels outside the sprite.<sup><a class="fn" href="#q10">Q10</a></sup></p>
+
+  <h2><small>Days 144 – 146</small>Second time around: the sound mixer</h2>
+  <p>Three weeks later the same method is applied to audio. The interleaving instructions that were set aside on day 117 are what the mixer needs <a class="vref" data-day="144" data-t="39:54" data-label="Looking for intrinsics that interleave 16-bit values" href="#">39:54</a>.</p>
+
+  <div data-viz="audio"></div>
+
+  <pre class="code" data-snip="interleave146" data-hl="7-10"></pre>
+
+  <p>The mixing itself is four lines of load, multiply-add, store: <span class="cref" data-snip="mix146">the inner loop</span>. Two things go wrong.</p>
+  <p>First, day 145 works eight samples at a time <a class="vref" data-day="145" data-t="3:02" data-label="Working 8-wide instead of 4-wide" href="#">3:02</a>, and the block size spreads into everything around the loop. The platform layer has to ask for multiples of eight samples <a class="vref" data-day="145" data-t="8:03" data-label="Making sure the sound buffer always asks for multiples of 8 samples" href="#">8:03</a>, the output is padded with zeros <a class="vref" data-day="145" data-t="16:30" data-label="Padding the end of the output buffer with zeros as a consequence of working with blocks of samples" href="#">16:30</a>, and streamed sounds must be padded with the next sound’s samples <a class="vref" data-day="145" data-t="33:19" data-label="Seamlessly transitioning between streaming sounds by padding them with subsequent sounds up to 8 samples past their end" href="#">33:19</a>. With pitch bending, a sound played faster or slower no longer reads its samples in step with the output, so the reads are unaligned <a class="vref" data-day="145" data-t="21:00" data-label="Pitch-bending forces us to read unaligned" href="#">21:00</a>, and the interpolated case ends up loading samples one at a time <a class="vref" data-day="145" data-t="56:53" data-label="Loading samples one by one for the bilinear case, not by blocks of eight samples" href="#">56:53</a>. As with the texels, the addresses are no longer consecutive. Day 146 goes back to four <a class="vref" data-day="146" data-t="7:15" data-label="Working on chunks of 4 samples instead of 8" href="#">7:15</a>.</p>
+  <p>Second, an assertion fires because adding a small float over and over drifts <a class="vref" data-day="146" data-t="42:07" data-label="The problem was accumulation of floating-point error" href="#">42:07</a>. The blackboard talk that follows is about recomputing a value from its start instead of adding to it step by step, and has nothing to do with SIMD <a class="vref" data-day="146" data-t="50:11" data-label="Blackboard: accumulation vs explicit calculation" href="#">50:11</a>.</p>
+
+  <h2><small>Day 337</small>Third time: design for it from the start</h2>
+  <p>Almost 200 episodes later he writes a particle system, and this time there is no scalar version to convert. The data is declared wide from the first line <a class="vref" data-day="337" data-t="18:13" data-label="Change the particle_system struct to use SIMD registers" href="#">18:13</a>:</p>
+
+  <pre class="code" data-snip="particles337"></pre>
+
+  <p>He overloads <code>+</code> and <code>*</code> for registers <a class="vref" data-day="337" data-t="36:55" data-label="Introduce operator+() and operator*() on __m128" href="#">36:55</a> and then bundles them into a four-wide vector, <code>v3_4x</code> <a class="vref" data-day="337" data-t="57:48" data-label="Introduce v3_4x" href="#">57:48</a>. The next day’s snapshot has a file for it, and by day 599 the wrapper looks like <span class="cref" data-snip="wide599">this</span>. The ray tracer in the later zips goes one step further: one <span class="cref" data-snip="lane412" data-hl="1,12,27,45">LANE_WIDTH</span> setting builds the same code 1, 4 or 8 wide.</p>
+
+  <h2><small>Days 431 – 434</small>Fourth time: lighting</h2>
+  <p>Late in the series the game computes its lighting on the CPU by shooting rays from points all over the level and asking which box each one hits first. Every ray runs the same small calculation. Day 431 is titled “SIMD Raycasting”, and he starts on it partway through <a class="vref" data-day="431" data-t="55:45" data-label="Consider performing RayCast() in SIMD" href="#">55:45</a>.</p>
+  <p>He keeps the old one-at-a-time code running after the new code, to check one against the other <a class="vref" data-day="431" data-t="2:07:19" data-label="Perform the old scalar code after the SIMD code, to verify it" href="#">2:07:19</a>. Instead of spelling out intrinsics, he adds wide versions of every operator and function the loop needs <a class="vref" data-day="431" data-t="3:41:11" data-label="f32_4x versions of every operator and function we need" href="#">3:41:11</a>.</p>
+
+  <h3>Which four things go in the lanes?</h3>
+  <p>A ray-against-box test has two inputs, so there are two ways to be four-wide: <b>four rays</b> against one box, or <b>one ray</b> against four boxes. The code does the first for most of its life and turns to the second at the very end. Switch between them and watch which registers hold four copies of the same number.</p>
+
+  <div data-viz="rays"></div>
+
+  <p>The first version copies <span class="cref" data-snip="four431">one box into all four lanes</span> and lets the four rays differ.</p>
+
+  <h3>The test itself, with no <code>if</code></h3>
+  <p>Day 433 replaces the face-by-face test with a published branchless one. Casey reads the article on screen <a class="vref" data-day="433" data-t="1:41:49" data-label="Read Fast, Branchless Ray / Bounding Box Intersections" href="#">1:41:49</a>, then draws the method on the blackboard <a class="vref" data-day="433" data-t="1:45:36" data-label="Blackboard: Ray AABB testing" href="#">1:45:36</a>. For each axis, find where the ray enters and leaves the slab of space between two faces. It hits the box if it has entered all three before leaving any.</p>
+
+  <pre class="code" data-snip="slab433" data-hl="6-13"></pre>
+
+  <p>Hits are recorded with the day 118 write-mask technique, now in a function. Each lane keeps its old answer or takes the new one <a class="vref" data-day="432" data-t="34:44" data-label="Set the BoxIndex and BoxSurface in SIMD using Select()" href="#">34:44</a>, and <span class="cref" data-snip="select599" data-hl="6">Select</span> is the same and / andnot / or that chose pixels.</p>
+
+  <h3>Branching after all, when all four lanes agree</h3>
+  <p>The lighting code also branches on all four lanes together. The day 118 pixel loop already had such a branch, commented out with a note to “re-check if this helps”: skip the whole group when no lane is inside. <code>_mm_movemask_ps</code> collects the top bit of each lane into an ordinary integer, and three small helpers test it: <code>AnyTrue</code>, <code>AllTrue</code>, <code>AllFalse</code>. Day 432 uses them in the face-by-face box test: if no ray can hit this face, skip it, and once all four rays have hit the box, stop testing its remaining faces <a class="vref" data-day="432" data-t="1:21:01" data-label="Let RayCast() break if(AllTrue(Mask))" href="#">1:21:01</a>.</p>
+  <pre class="code" data-snip="early432" data-hl="1,8-11"></pre>
+  <p>When the lanes disagree, the branch is taken and all four lanes do the work.</p>
+
+  <h3>Even the random numbers go wide</h3>
+  <p>The rays need random directions, four at a time. The existing PCG generator is hard to do in SIMD <a class="vref" data-day="434" data-t="1:16:59" data-label="The difficulty of performing PCG in SIMD" href="#">1:16:59</a>, so day 434 replaces it with one made of shifts and XORs, with four independent seeds, one per lane. His first attempt shifts the register the wrong way, not lane by lane <a class="vref" data-day="434" data-t="2:00:47" data-label="Owl of Shame: it wasn't doing a lane-based shift" href="#">2:00:47</a>.</p>
+
+  <pre class="code" data-snip="rng434" data-hl="4-6"></pre>
+
+  <h2><small>Days 550 – 599</small>Coming back to make it faster</h2>
+  <p>The raycaster is reworked as the game around it changes. On day 550 the hit point and surface direction are worked out with masks, and he points out that SIMD lacks instructions for fetching four values from four unrelated addresses <a class="vref" data-day="550" data-t="1:24:52" data-label="Lament SIMD's lack of fetching instructions" href="#">1:24:52</a>.</p>
+  <p>Day 590 starts an optimization push, with a budget worked out first, about 2000 cycles per cast <a class="vref" data-day="590" data-t="6:53" data-label="Ray casting cycle budget: 2000 cycles per cast" href="#">6:53</a>, and the idea of testing boxes in bundles <a class="vref" data-day="590" data-t="26:03" data-label="Casting against bundles of boxes" href="#">26:03</a>. By day 595 he is building a tree to skip boxes altogether, and decides to use the SIMD lanes suboptimally for now <a class="vref" data-day="595" data-t="46:38" data-label="Use SIMD lanes suboptimally for now" href="#">46:38</a>.</p>
+
+  <h3>A test bench outside the game</h3>
+  <p>The raycaster is also pulled out of the game. A new program, <code>hhlightprof</code>, first appears in the day 591 source. On day 592 the game learns to dump its lighting input and output to files <a class="vref" data-day="592" data-t="1:02:25" data-label="Make EndLightingComputation() call DEBUGDumpData() on the SpecAtlas, DiffuseAtlas, and the entire lighting Solution" href="#">1:02:25</a>:</p>
+  <pre class="code" data-snip="dump599"></pre>
+  <p>The test program loads the input, runs the same lighting code, times it, and compares every texel with the saved output <a class="vref" data-day="592" data-t="1:28:21" data-label="Make hhlightprof validate our SpecAtlas texels" href="#">1:28:21</a>:</p>
+  <pre class="code" data-snip="check599" data-hl="19,31-33"></pre>
+  <p>The comparison reports how far off the texels are, not just whether they match. The first runs report errors, and the rest of day 592 is spent hunting for their cause <a class="vref" data-day="592" data-t="1:31:14" data-label="Run hhlightprof with non-zero errors" href="#">1:31:14</a>.</p>
+  <p>Day 592 also runs the program under VTune, with counters for instructions per clock and for which execution ports are busy <a class="vref" data-day="592" data-t="25:42" data-label="Run hhlightprof in VTune" href="#">25:42</a>, and discusses the difference between getting the work in more efficiently and doing the work more efficiently <a class="vref" data-day="592" data-t="34:36" data-label="Get the Work In More Efficiently vs Do the Work More Efficiently" href="#">34:36</a>. From then on the episodes report the program’s numbers, starting with about 6.5 seconds for a full run <a class="vref" data-day="595" data-t="1:37" data-label="Demo hhlightprof (6.538543 total seconds elapsed)" href="#">1:37</a>.</p>
+  <p>On day 597 the program’s counters show the new tree testing about 5.8 million leaves where the old one tested about half a million <a class="vref" data-day="597" data-t="1:44:09" data-label="New k-d hhlightprof leaves tested: 5773056" href="#">1:44:09</a>. The cause is a wrong index in the code that builds the tree <a class="vref" data-day="597" data-t="2:01:48" data-label="Realise we incorrectly index into the Box" href="#">2:01:48</a>, and with it fixed the count drops to about 376,000 <a class="vref" data-day="597" data-t="2:03:44" data-label="-O2 k-d hhlightprof leaves tested: 375920" href="#">2:03:44</a>.</p>
+  <p>Day 598 tries something else: a grid, with one ray at a time <a class="vref" data-day="598" data-t="15:29" data-label="Blackboard: Possible new Grid Raycasting" href="#">15:29</a>. The boxes are rearranged ahead of time into groups of four <a class="vref" data-day="598" data-t="42:46" data-label="Swizzle the lighting boxes into a 4-wide SIMD format" href="#">42:46</a>. This is the structure-of-arrays layout from day 115, applied to the boxes:</p>
+
+  <pre class="code" data-snip="leaf599"></pre>
+  <pre class="code" data-snip="grid599" data-hl="6-7,19-21"></pre>
+
+  <p>This leaves a new problem. Four rays could each keep their own answer. One ray now has four candidates and needs the <em>nearest</em>, which means comparing lanes with each other. He uses <code>_mm_minpos_epu16</code> <a class="vref" data-day="599" data-t="24:25" data-label="Pick the tRay using _mm_minpos_epu16()" href="#">24:25</a>: take the top half of each float, which sorts in the same order for positive numbers, and ask for the position of the smallest.</p>
+
+  <pre class="code" data-snip="pick599" data-hl="2,5-6"></pre>
+
+  <p>Two more pieces of the day 599 code come from this step. To copy the winning lane into all four, the code needs a control register for <code>_mm_shuffle_epi8</code>. He remembers <code>_mm_set1_epi32</code> having been buggy on some platforms <a class="vref" data-day="599" data-t="32:00" data-label="Recall platform-specific bugginess of _mm_set1_epi32()" href="#">32:00</a>, tries it anyway <a class="vref" data-day="599" data-t="39:21" data-label="Try _mm_set1_epi32() in GridRayCast()" href="#">39:21</a>, checks what it compiles to in Compiler Explorer <a class="vref" data-day="599" data-t="1:06:41" data-label="Check the assembly of _mm_set1_epi32() in Compiler Explorer" href="#">1:06:41</a>, and replaces it with a table typed out by hand <a class="vref" data-day="599" data-t="1:08:45" data-label="Manually write out the full ShuffleTable in GridRayCast(), to abandon _mm_set1_epi32()" href="#">1:08:45</a>:</p>
+  <pre class="code" data-snip="shuffle599" data-hl="4-10"></pre>
+  <p>Getting the single float out is the other. <code>_mm_extract_ps</code> returns the float’s bits as an <code>int</code>, hence the variable name <a class="vref" data-day="599" data-t="1:58:26" data-label="Change Extract0() to use _mm_cvtss_f32(), and introduce Extract1() and Extract2(), using _mm_extract_ps()" href="#">1:58:26</a>:</p>
+  <pre class="code" data-snip="extract599" data-hl="4-5"></pre>
+
+  <p><b>The new version is not finished in the day 599 code.</b> It compiles <a class="vref" data-day="599" data-t="2:01:48" data-label="Get GridRayCast() in a compilable state" href="#">2:01:48</a>, and it is the one being called, but it is <span class="cref" data-snip="call599">given an empty list of grid cells</span> to walk, and the part that turns a hit into light is switched off with <code>#if 0</code>. Also, by <a href="https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html#text=_mm_minpos_epu16" target="_blank" rel="noopener">Intel’s guide</a> the position comes back in element 1, while the code above asks for element 2, which is always zero. Nothing in the episode topics mentions it.</p>
+
+  <h2><small>The whole project</small>Where SIMD ended up</h2>
+  <table class="tl">
+    <tr><th>Part</th><th>Appears</th><th>State in the day 599 code</th></tr>
+    <tr><td>Software pixel renderer<sup><a class="fn" href="#q11">Q11</a></sup></td><td>day 116</td><td>The code is still in the file, but nothing runs it: its call sites are inside <code>#if 0</code>, and the debug switch for software rendering leads to an empty function. OpenGL does the drawing.</td></tr>
+    <tr><td>Sound mixer</td><td>day 144</td><td>Still four-wide.</td></tr>
+    <tr><td>Particles</td><td>day 337</td><td>Still written with wide types.</td></tr>
+    <tr><td>Shared wide types</td><td>day 338</td><td>A library of its own, grown mostly to serve the lighting.</td></tr>
+    <tr><td>Side-project ray tracer</td><td>by day 412</td><td>One setting builds it 1, 4 or 8 wide.</td></tr>
+    <tr><td>Lighting raycaster</td><td>day 431</td><td>The main user, in the middle of a rewrite.</td></tr>
+    <tr><td>Lighting test bench</td><td>day 591</td><td>Still built by <code>build.bat</code> on every compile.</td></tr>
+  </table>
+
+  <h3>Four wide, start to finish</h3>
+  <p>Every SIMD register in the game code is 128 bits, from day 116 to day 599. The only 256-bit (AVX) code in any snapshot is the 8-wide build of the side-project ray tracer, <code>ray/ray_lane_8x.h</code>. The reason given in 2015 was who would play the game: SSE2 can be assumed on players’ machines, SSE4 only with a check at run time and a fallback.<sup><a class="fn" href="#q12">Q12</a></sup> The late code uses newer instructions anyway. <code>_mm_floor_ss</code> in <code>handmade_intrinsics.h</code>, <code>_mm_extract_ps</code> and <code>_mm_minpos_epu16</code> are SSE4.1, <code>_mm_shuffle_epi8</code> is SSSE3, and nothing in the day 599 code checks what the processor supports.</p>
+  <p>AVX-512 comes up repeatedly: as hype on day 113 <a class="vref" data-day="113" data-t="1:00:48" data-label="AVX-512 hype" href="#">1:00:48</a>, as the requirement that rules out doing the particles’ grid four-wide on day 337 <a class="vref" data-day="337" data-t="32:22" data-label="Note that we can't do the Lagrangian grid four-wide without upping the minimum system requirements to AVX-512" href="#">32:22</a>, as the missing lane-by-lane shift that makes the PCG random generator hard on day 434 <a class="vref" data-day="434" data-t="1:16:59" data-label="Consider the difficulty of performing PCG in SIMD, due to the absence of lane shifting until AVX-512" href="#">1:16:59</a>, and in a forum answer about loading texels.<sup><a class="fn" href="#q5">Q5</a></sup> The game code never uses it.</p>
+
+  <h2><small>The method</small>The steps, as the episodes take them</h2>
+  <ol>
+    <li><b>Measure</b> before and after each change (days 113, 116–121, 592–597).</li>
+    <li><b>Estimate the cost</b>: count the instructions (day 119), set a budget (day 590).</li>
+    <li><b>Flatten</b> the scalar code (day 114).</li>
+    <li><b>Reshape</b> it to handle four items per iteration while still scalar (day 115).</li>
+    <li><b>Translate</b> line by line (day 116).</li>
+    <li><b>Rework loading and storing</b>: unpack, pack, interleave, swizzle (days 117–118, 144–146, 598).</li>
+    <li><b>Choose what goes in the lanes</b>: four rays against one box, then one ray against four boxes (days 431, 598).</li>
+    <li><b>Masks</b> for per-lane decisions (day 118); a branch only when all lanes agree (day 432).</li>
+    <li><b>Align</b> the data and mask the edges (day 127).</li>
+    <li><b>Compare against a reference</b>: the old scalar code (day 431), recorded output (day 592).</li>
+  </ol>
+
+  <h2><small>Today</small>What is available now</h2>
+  <p class="cap">This section is the LLM’s assessment, not something from the episodes.</p>
+  <ul>
+    <li><b>Hardware.</b> 8-wide AVX2 is on nearly every current desktop CPU. AVX-512 is not on every one, so it still needs a run-time check and a fallback, the rule from Q12.</li>
+    <li><b>Instructions that remove workarounds in this code.</b> SSE4.1 <code>_mm_blendv_ps</code> does the and / andnot / or select in one instruction. SSE4.1 <code>_mm_mullo_epi32</code> is the 32-bit multiply whose absence forces the two-multiply trick in the day 121 texture offset. FMA does the mixer’s multiply-add in one instruction.</li>
+    <li><b>Lane access.</b> Reading a lane through a pointer cast, as <code>Mi(a, i)</code> and <code>Extract1</code> do, is undefined behaviour in standard C and C++. MSVC accepts it. Portable options: store to an array, <code>_mm_cvtsi128_si32</code>, or <code>memcpy</code>.</li>
+    <li><b>Tools.</b> IACA is discontinued; llvm-mca and uiCA replace it.</li>
+    <li><b>Not writing intrinsics.</b> ISPC and compiler vector extensions produce the wide code from one-lane source. Checking their output still needs the knowledge these episodes build.</li>
+  </ul>
+
+  <h2><small>Short on time?</small>The gold</h2>
+  <ul>
+    <li>What a cycle is, on the blackboard, day 112 <a class="vref" data-day="112" data-t="25:57" data-label="Blackboard: What is a cycle?" href="#">25:57</a></li>
+    <li>SOA vs AOS, day 115 <a class="vref" data-day="115" data-t="14:10" data-label="Blackboard: SOA vs AOS" href="#">14:10</a></li>
+    <li>Comparisons as masks, day 118 <a class="vref" data-day="118" data-t="26:20" data-label="Blackboard: Comparisons for wide operations" href="#">26:20</a></li>
+    <li>Counting intrinsics with macros, day 119 <a class="vref" data-day="119" data-t="7:58" data-label="Answer: Override the intrinsics with macros that add to some counter variables" href="#">7:58</a></li>
+    <li>Tiles, alignment and the clipping problem, day 127 <a class="vref" data-day="127" data-t="37:34" data-label="Blackboard: The clipping problem" href="#">37:34</a></li>
+    <li>Accumulation versus explicit calculation, day 146 <a class="vref" data-day="146" data-t="50:11" data-label="Blackboard: accumulation vs explicit calculation" href="#">50:11</a></li>
+    <li>A branchless ray-against-box test, day 433 <a class="vref" data-day="433" data-t="1:45:36" data-label="Ray AABB testing" href="#">1:45:36</a></li>
+    <li>Getting the work in versus doing the work, day 592 <a class="vref" data-day="592" data-t="34:36" data-label="Get the Work In More Efficiently vs Do the Work More Efficiently" href="#">34:36</a></li>
+  </ul>
+
+  <h2 id="community"><small>Community questions</small>What other people asked about this</h2>
+  <p class="cap">From the Handmade Hero forum and the general Handmade Network forums, 2,540 threads, 2014 to 2026. Questions and answers are summarized by the LLM in its own words. The answers are their authors’ claims, which the LLM has not tested. Where Casey answered, it says so.</p>
+
+  <h3>About these episodes</h3>
+  <div class="q" id="q1"><b>Q1. “My cycle counts jump from 50 to 130. Is it my code?”</b> <span class="qm">2018 · <a href="https://hero.handmade.network/forums/code-discussion/t/3162-day_118_occasional_spikes_on_cycle_count_draw_rectangle_hopefully_quickly" target="_blank" rel="noopener">Day 118: spikes in cycle count</a></span>
+  <p>It was not: the same spikes appeared with Casey’s day 118 code, and the asker traced them to Windows power-saving settings.</p></div>
+  <div class="q" id="q2"><b>Q2. “Shouldn’t v2, v3 and v4 just use SSE?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/516-optimisations_question" target="_blank" rel="noopener">Optimisations question</a></span>
+  <p>Casey: not much to gain. SIMD wants many of the same thing (RRRR, GGGG), not one RGBA. A component-wise product maps to a single instruction, a dot product maps badly. Leave the small types for general code and restructure the hot paths.</p></div>
+  <div class="q" id="q3"><b>Q3. “I vectorized my vector add and it got slower.”</b> <span class="qm">2019 · <a href="https://handmade.network/forums/t/6940-understanding_basic_simd" target="_blank" rel="noopener">Understanding basic SIMD</a></span>
+  <p>The padded SIMD version was moving four components where the scalar one moved three. A later normalize test showed the gain from storing xxxx, yyyy, zzzz instead of xyz, xyz: most of the per-lane setup disappears.</p></div>
+  <div class="q" id="q4"><b>Q4. “Why does copying this vector type crash?”</b> <span class="qm">2019 · <a href="https://handmade.network/forums/t/6871-default_assignment_operator_of_hmm_vec4_crash%2521" target="_blank" rel="noopener">hmm_vec4 crash</a></span>
+  <p>A type with SSE members lets the compiler use aligned loads and stores, so its memory must be 16-byte aligned. The fix was in the allocator. It is the same family of crash as day 117.</p></div>
+  <div class="q" id="q5"><b>Q5. “Can AVX2 gather replace the texel fetch loop?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/609-optimizing_day_118_with_avx2_gather_instruction" target="_blank" rel="noopener">Day 118 with AVX2 gather</a></span>
+  <p>The asker tried it: one instruction instead of the loop, and about 190 cycles per pixel against about 42. Casey agreed AVX2 gather was not useful and thought AVX-512 might have what is wanted.</p></div>
+  <div class="q" id="q6"><b>Q6. “Can the square root be replaced by something cheaper?”</b> <span class="qm">2015 · <a href="https://hero.handmade.network/forums/code-discussion/t/612-_mm_sqrt_ps_optimization_for_day_119" target="_blank" rel="noopener">_mm_sqrt_ps for day 119</a></span>
+  <p>Suggested: <code>_mm_mul_ps(a, _mm_rsqrt_ps(a))</code>, measured at 40 → 38 cycles on Haswell. LLM note: the result is approximate, and at a = 0 it is NaN, not 0.</p></div>
+  <div class="q" id="q7"><b>Q7. “A tiny change moves the IACA result by 40 cycles. Where do the markers go?”</b> <span class="qm">2015 · <a href="https://hero.handmade.network/forums/code-discussion/t/628-the_trouble_with_iaca_markers" target="_blank" rel="noopener">The trouble with IACA markers</a></span>
+  <p>The compiler moves instructions across the markers. Compiler barriers pinned the start marker but not the end one. A 2023 <a href="https://hero.handmade.network/forums/code-discussion/t/8695-day_120_-_alternative_to_iaca_with_support_for_zen1_architecture" target="_blank" rel="noopener">follow-on question</a> about replacing IACA used OSACA’s identical markers.</p></div>
+  <div class="q" id="q8"><b>Q8. “Do SIMD and hyperthreads add up?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/671-using_simd_with_hardware_threads" target="_blank" rel="noopener">SIMD with hardware threads</a></span>
+  <p>Casey: there is no single SIMD unit; different operations run on different units. Two threads help when one fills the units the other leaves idle. On a CPU with one SIMD multiply unit, two threads doing only multiplies gain nothing.</p></div>
+  <div class="q" id="q9"><b>Q9. “Removing one SIMD subtract saves 7 cycles in IACA. Really?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/654-day_121__origin.y" target="_blank" rel="noopener">Day 121: Origin.y</a></span>
+  <p>Casey: possibly, but the measurements had reached the point where they no longer showed what was going on until memory stalls were dealt with, so hyperthreading came first.</p></div>
+  <div class="q" id="q10"><b>Q10. “Later the fill rectangle is aligned. Why the extra clip mask?”</b> <span class="qm">2016 · <a href="https://hero.handmade.network/forums/code-discussion/t/1564-day_127__aligning_outputbuffer_for_simd%252C_why_are_we_masking" target="_blank" rel="noopener">Day 127: why are we masking?</a></span>
+  <p>The asker points out that the texture-coordinate test already rejects pixels outside the shape. A reply agrees the clip mask should not be needed for that. Another explains why aligning paid off at all: on older CPUs unaligned loads were much slower.</p></div>
+  <div class="q" id="q11"><b>Q11. “Casey moved on. What would I optimize next in the software renderer?”</b> <span class="qm">2019–20 · <a href="https://handmade.network/forums/t/7141-further_optmizing_software_renderer" target="_blank" rel="noopener">Further optimizing software renderer</a></span>
+  <p>Suggestions: keep channels separate (RRRR GGGG…), stay in 8- or 16-bit integers, and store textures in small tiles. The asker got a speedup, then found that rotated sprites break the neat loads.</p></div>
+  <div class="q" id="q12"><b>Q12. “Why assume SSE2 but not SSE4?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/260-sse4_support" target="_blank" rel="noopener">sse4 support</a></span>
+  <p>Casey: SSE2, maybe SSE3, can be assumed on players’ machines. SSE4 can be used only with a runtime check and an SSE2/3 fallback path.</p></div>
+
+  <h3>Related, not tied to a passage</h3>
+  <div class="q" id="q13"><b>Q13. “How do I add the two halves of one register?”</b> <span class="qm">2023 · <a href="https://handmade.network/forums/t/8798-how_to_add_the_high_64-bit_integer_to_the_low_64-bit_integer_of_a___m128_register" target="_blank" rel="noopener">High plus low half of an __m128</a></span>
+  <p>Shuffle the top half down, then add. Lanes do not talk to each other without an explicit shuffle.</p></div>
+  <div class="q" id="q14"><b>Q14. “Is a horizontal add the right way to average an image?”</b> <span class="qm">2019 · <a href="https://hero.handmade.network/forums/code-discussion/t/6894-horizontal_adds_in_simd" target="_blank" rel="noopener">Horizontal adds in SIMD</a></span>
+  <p>Asked after working through days 115–120. Better: keep four accumulators through the loop and combine across lanes once at the end. Odd image widths are usually handled by a scalar cleanup pass.</p></div>
+  <div class="q" id="q15"><b>Q15. “Can my convolution do better than four at a time?”</b> <span class="qm">2017 · <a href="https://handmade.network/forums/t/2169-fast_sse_convolution_for_convolutional_neural_network" target="_blank" rel="noopener">Fast SSE convolution</a></span>
+  <p>The asker tried AVX and found it not worth it, mainly because of the sum across the wider register at the end. Aligning the data helped more.</p></div>
+  <div class="q" id="q16"><b>Q16. “How fast can counting words in a file go?”</b> <span class="qm">2020 · <a href="https://handmade.network/forums/t/7190-want_to_learn_a_little_bit_about_cpu-level_optimization" target="_blank" rel="noopener">CPU-level optimization</a></span>
+  <p>One reply walks through seven versions. The largest gain came from keeping counters in narrow lanes and summing across lanes only now and then. The author reports about 11 GB/s on one thread.</p></div>
+  <div class="q" id="q17"><b>Q17. “My phone’s NEON is no faster than scalar. Is SIMD worth it there?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/746-neon_simd__is_it_worth_it" target="_blank" rel="noopener">NEON SIMD, is it worth it?</a></span>
+  <p>Casey was doubtful of the explanation: by the published timings most NEON operations should cost one or two cycles. Perhaps that particular core is just poor.</p></div>
+  <div class="q" id="q18"><b>Q18. “How do I get the compiler to vectorize for me?”</b> <span class="qm">2018 · <a href="https://hero.handmade.network/forums/code-discussion/t/3039-are_there_any_guidelines_for_encouraging_vectorization" target="_blank" rel="noopener">Encouraging vectorization</a></span>
+  <p>It mostly works on simple loops whose access pattern the compiler can see, including plain arithmetic.</p></div>
+  <div class="q" id="q19"><b>Q19. “Won’t the compiler vectorize the obvious code anyway?”</b> <span class="qm">2016 · <a href="https://handmade.network/forums/t/1397-making_the_obvious_code_fast" target="_blank" rel="noopener">Making the obvious code fast</a></span>
+  <p>Sometimes. The thread suggests several accumulators in parallel (which changes float rounding slightly) and notes that a simple sum soon runs into memory throughput.</p></div>
+  <div class="q" id="q20"><b>Q20. “Where is an example of using pipelining together with SIMD?”</b> <span class="qm">2017 · <a href="https://handmade.network/forums/t/2115-writing_code_that_uses_instruction_pipelining_as_a_form_of_parallelism" target="_blank" rel="noopener">Instruction pipelining as parallelism</a></span>
+  <p>Answers point to the zstd compressor (pipelining, not SIMD) and a talk on keeping an out-of-order CPU busy.</p></div>
+  <div class="q" id="q21"><b>Q21. “Intrinsics or the C library for floor and sqrt?”</b> <span class="qm">2020 · <a href="https://handmade.network/forums/t/7364-compiling_without_the_c_run-time_library__c_functions_vs%25C2%25A0intrinsics_single_statement_asserts." target="_blank" rel="noopener">Compiling without the C runtime</a></span>
+  <p>Use the C functions if you need full IEEE behaviour (NaNs, infinities, denormals), otherwise intrinsics are fine.</p></div>
+  <div class="q" id="q22"><b>Q22. “Why is my NEON renderer so much less steady than the SSE one?”</b> <span class="qm">2020 · <a href="https://handmade.network/forums/t/7474-performance_of_intel_intrinsics_vs._arm_intrinsics" target="_blank" rel="noopener">Intel vs ARM intrinsics</a></span>
+  <p>Replies suggest comparing against plain C, using NEON’s combined store and and-not instructions, and testing single-threaded. The thread does not settle it.</p></div>
+  <div class="q" id="q23"><b>Q23. “How do I ship one program that uses whatever instruction set the CPU has?”</b> <span class="qm">2016 · <a href="https://handmade.network/forums/t/1271-simd_enhanced_noise_functions_in_c" target="_blank" rel="noopener">SIMD noise functions</a></span>
+  <p>A reply says that with GCC or Clang each instruction set should be compiled from its own file. LLM note: per-function target attributes are another way.</p></div>
+
+  <footer>Sources: Handmade Hero source snapshots (days 112–599) and the Handmade Hero Episode Guide (guide.handmadehero.org). Community questions: handmade.network forums, linked individually. Notes on intrinsics: written from the Intel Intrinsics Guide, linked in each box. Code © Molly Rocket, Inc., shown for commentary. Diagram values are illustrative.</footer>
+</article>
+<div class="margin"></div>
+</div>
+
+<svg id="wire"><path id="wpath" d=""/><circle id="wdot" r="3.5" cx="0" cy="0"/></svg>
+
+<div id="vcard" role="dialog" aria-label="Video preview">
+  <div id="vhead"><span class="t" id="vt">0:00</span><span class="l" id="vl"></span><span id="vq"></span><a id="vyt" target="_blank" rel="noopener">open on YouTube ↗</a></div>
+  <div id="vwrap"><div id="vstate"></div></div>
+</div>
+
+<div id="cpop"></div>
+
+<svg id="wire2"></svg>
+<script src="snippets_simd.js"></script>
+<script src="defs.js"></script>
+<script src="defs_simd.js"></script>
+<script src="intr.js"></script>
+<script src="snippets_light.js"></script>
+<script src="snippets_simd2.js"></script>
+<script src="defs_ext.js"></script>
+<script src="defs_auto.js"></script>
+<script src="hmh.js"></script>
+<script src="simd_viz.js"></script>
+</body>
+</html>

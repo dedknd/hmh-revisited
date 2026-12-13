@@ -1,0 +1,77 @@
+/* Layout modelled on handmade.network.
+   Colours, column width and type scale follow that site; its logo is not used. */
+
+html.hmn{
+  --bg:#f8f8f8; --fg:#000; --muted:#525252; --rule:#c1c1c1; --panel:#fff;
+  --read:#8a5a00; --accent:#9e00ab; --accent-soft:#f3e0f5;
+  --code-bg:#fafafa; --code-fg:#111; --code-head:#f3f3f3; --code-line:#8d8d8d;
+  --k:#00449e; --t:#5e2ca5; --c:#137752; --s:#a4521f; --n:#a4521f; --f:#1b5f99; --p:#7a6a2d;
+  --wire:#9e00ab; --shadow:0 0 8px 2px rgba(0,0,0,.2);
+}
+@media (prefers-color-scheme: dark){
+  html.hmn{
+    --bg:#25272a; --fg:#fff; --muted:#b1b1b1; --rule:#525358; --panel:#313236;
+    --read:#e0a526; --accent:#e663ff; --accent-soft:#49294f;
+    --code-bg:#25272a; --code-fg:#fff; --code-head:#3a3b40; --code-line:#8d8d8d;
+    --k:#7aa2ff; --t:#c9a6ff; --c:#57b96f; --s:#e5a06a; --n:#e5a06a; --f:#8fc7ff; --p:#d6c37a;
+    --wire:#e663ff; --shadow:0 0 8px 2px rgba(0,0,0,.45);
+  }
+}
+/* text sizes are fixed; the reader scales everything with --z (the A- / A+ buttons) */
+html.hmn{--z:1;--colw:58rem}
+html.hmn body{font:400 16px/1.5 Inter,system-ui,Segoe UI,sans-serif}
+html.hmn .mono, html.hmn code, html.hmn pre, html.hmn .cref, html.hmn .vcode, html.hmn .vline, html.hmn .ibox{font-family:"Fira Mono",Consolas,monospace}
+
+html.hmn .topbar{background:var(--panel);border-bottom:1px solid var(--rule)}
+html.hmn .bar1{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:8px 12px;flex-wrap:wrap}
+html.hmn .brand{display:inline-flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.06em;color:var(--fg);text-decoration:none}
+html.hmn .brand .logo{display:block;width:30px;height:30px;flex:none}
+html.hmn .bar1 nav{display:flex;gap:28px;align-items:center;font-size:14px}
+html.hmn .bar1 nav a{color:var(--fg);text-decoration:none}
+html.hmn .bar1 nav a.cur, html.hmn .bar1 nav a:hover{color:var(--accent)}
+html.hmn .bar2{border-top:1px solid var(--rule);background:var(--bg);padding:7px 12px;font-size:13px}
+html.hmn .bar2 a{color:var(--fg);text-decoration:none}
+html.hmn nav.threads{display:none}               /* the top bar replaces it */
+
+html.hmn .page{display:block;max-width:none;padding:24px 16px 120px}
+html.hmn article{zoom:var(--z);width:min(var(--colw),100%);margin:0 auto;background:var(--panel);border-radius:4px;padding:28px 32px}
+html.hmn .margin{display:none}
+
+html.hmn .eyebrow, html.hmn h2 small{font-family:inherit;letter-spacing:.1em}
+html.hmn h1{font-size:1.5em;font-weight:600;line-height:1.25;letter-spacing:0;margin:.5em 0}
+html.hmn .sub{font-size:1em}
+html.hmn .srcnote{font-size:.8125em;line-height:1.45}
+html.hmn h2{font-size:1.25em;font-weight:600;letter-spacing:0;border-top:1px solid var(--rule);padding-top:1.2em}
+html.hmn h3{font-size:1em;font-weight:600}
+html.hmn p{line-height:1.4}
+html.hmn .lead{font-size:1em}
+html.hmn a{color:var(--accent)}
+html.hmn pre.code{border-radius:2px;font-size:14px;line-height:1.5;width:auto;min-width:0;max-width:100%}
+html.hmn .vref{border-radius:2px;border:1px solid var(--accent);color:var(--fg)}
+html.hmn .vref:hover, html.hmn .vref.active{color:var(--bg)}
+html.hmn .q{border-left-color:var(--rule)}
+html.hmn .q:target{border-left-color:var(--accent);background:var(--accent-soft)}
+html.hmn .q.qpop{background:var(--panel)}
+html.hmn .q .qm a, html.hmn sup .fn{color:var(--accent)}
+/* everything in the panel uses the full column, which is as wide as the widest code block (theme.js) */
+html.hmn p, html.hmn li{text-wrap:pretty}
+html.hmn pre.code .ln, html.hmn .dpop .ln, html.hmn #cpop .ln{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:calc(4.5ch + 14px);text-indent:calc(-4.5ch - 14px)}
+html.hmn .ln i{width:4.5ch;text-indent:0}
+html.hmn.measuring article{width:max-content}
+html.hmn.measuring article > :not(pre){display:none}
+html.hmn.measuring pre.code{width:max-content;max-width:none}
+html.hmn.measuring pre.code .ln{white-space:pre}
+
+/* the size control also scales the bars and the hover boxes */
+html.hmn .topbar, html.hmn #banner, html.hmn .dpop > *, html.hmn #cpop > *, html.hmn .qpop > *{zoom:var(--z)}
+html.hmn .dpop{max-width:min(calc(760px * var(--z)), calc(100vw - 24px))}
+html.hmn .q.qpop{width:min(calc(420px * var(--z)), calc(100vw - 24px))}
+html.hmn .sizer{display:inline-flex;align-items:center;gap:4px}
+html.hmn .sizer button{font:500 13px/1 Inter,system-ui,sans-serif;color:var(--fg);background:var(--code-head);border:1px solid var(--rule);border-radius:4px;padding:6px 9px;cursor:pointer}
+html.hmn .sizer button:hover{border-color:var(--accent)}
+html.hmn .sizer output{min-width:4.2em;text-align:center;font-size:13px}
+
+/* very wide screens: panel and hover video are centred together, so the video does not cover the text */
+@media (min-width:2400px){
+  html.hmn article{margin-left:max(0px, calc((100% - var(--colw) * var(--z) - 1100px) / 2))}
+}

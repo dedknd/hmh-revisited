@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en" class="hmn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handmade Hero: Memory</title>
+<link rel="stylesheet" href="hmh.css">
+<link rel="stylesheet" href="viz.css">
+<style>
+  .q{margin:0 0 1.1em;padding:.2em 0 .1em .9em;border-left:3px solid rgba(128,128,128,.35)}
+  .q p{margin:.35em 0 0}
+  .q .qm{display:block;font-size:.82em;opacity:.75}
+  .q:target{border-left-color:var(--accent);background:var(--accent-soft)}
+  .q .qm a,sup .fn{color:var(--accent)}
+  sup .fn{font-size:.85em;margin-left:2px;text-decoration:none}
+  table.tl.api td:first-child{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;width:46%;overflow-wrap:anywhere}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="theme.js"></script>
+</head>
+<body>
+
+<div id="banner"><b>Sound is off.</b> Click anywhere on the page once and hover videos will play <b>with sound</b>. (Browsers require one click first.)</div>
+
+<div class="page">
+<article id="article">
+  <nav class="threads"><b>Memory</b><a href="simd.html">SIMD →</a><a href="threads.html">Threads →</a></nav>
+  <div class="eyebrow">Handmade Hero · thread 1 · days 4 → 599</div>
+  <h1>Memory: deciding how long things live</h1>
+  <p class="srcnote">Every factual statement on this page comes from the episodes, that day's source code or the community forums, except the closing “Today” section. Most are linked where they are made; the rest describe the code shown beside them or sum up the linked sections above. A <span class="qref" tabindex="0" data-q="#models">large language model</span> did much of the gathering and summarizing: it went through the source snapshots of about 600 days, the episode guide and 2,540 forum threads, and drafted the text in its own words. It was told to keep strictly to that material and to add a disclaimer wherever it added something itself.</p>
+  <div class="q" id="models" hidden><b>Models used</b> <span class="qm">Anthropic’s Claude, through Claude Code · December 9–13, 2026</span>
+  <p><b>Claude Sonnet 5.5</b> (<code>claude-sonnet-5-5</code>), December 9–12, 609 replies, all at effort medium, 34% of its output reasoning: the first versions of the pages, the first forum search and the first forum questions.</p>
+  <p><b>Claude Opus 5.5</b> (<code>claude-opus-5-5</code>), from December 12, about 730 replies, 608 at effort medium, then about 120 at high from December 13, 32% of its output reasoning: fact checks and rewrites of all three pages, and later work on the hover boxes and diagrams.</p>
+  <p><b>Claude Haiku 5.5</b> (<code>claude-haiku-5-5</code>), 9 replies at effort medium, 19% of its output reasoning: three short helper runs, started by the other two, that read web pages: Microsoft Learn on threading, an episode guide page and an article on multi-core processors. The other two also searched the web themselves.</p>
+  <p>“Effort” is the Claude Code setting for how much a model may reason before it answers: low, medium, high, xhigh or max. Within it, each model decides per reply how much to think. The percentages say how much of each model’s output was this reasoning. Counts are from the Claude Code session logs, as of December 13.</p></div>
+  <p class="sub">Hover the <span class="cref" data-snip="push599" data-hl="33-45">dotted terms</span> for code and the <a class="vref" data-day="14" data-t="0:58" data-label="Intro to memory management." href="#">purple tags</a> for video. Inside code, hover an underlined name, for example <code class="symhost" data-day="599"><span class="sym" data-n="temporary_memory">temporary_memory</span></code>, to see its definition as it stood on that day. The diagrams are live: step through them. A small raised <sup><a class="fn" href="#q1">Q</a></sup> with a number marks a forum question about that passage: hover it to read the question and answer, or click to jump to the full list at the end.</p>
+
+  <div class="qctl">
+    <label for="q">Video quality</label>
+    <input id="q" type="range" min="0" max="4" step="1" value="3" aria-label="Video quality">
+    <span class="qticks"><i>auto</i><i>360p</i><i>480p</i><i>720p</i><i>1080p</i></span>
+    <output id="qout" for="q"></output>
+  </div>
+  <label class="pctl"><input type="checkbox" id="pre" checked> Preload nearby videos in the background <span>(instant playback; uses bandwidth)</span></label>
+
+  <p class="lead">The Handmade Hero game code does not call <code>malloc</code>. It asks the operating system for large blocks and hands out pieces of them itself, mostly with an <em>arena</em>: a block of memory that you take from front to back and give back all at once. The work is not in the allocator, which is a few lines. It is in deciding, for every piece of data, <b>how long it has to live</b>.</p>
+
+  <div data-viz="arena"></div>
+
+  <p>Three ideas are all in that picture. Allocating is moving a number forward. Freeing is moving it back. And nobody keeps track of individual objects, because objects that die together are put together. The rest of this page follows how the series arrives at that, where it is not enough, and what is added then.</p>
+
+
+  <h2><small>Days 4 – 12</small>Before there is a system</h2>
+  <p>The first allocation is the bitmap the game draws into. Casey gets it straight from Windows with <code>VirtualAlloc</code> <a class="vref" data-day="4" data-t="7:57" data-label="Description and usage of VirtualAlloc(), the WIN32 memory allocation function we will be using" href="#">7:57</a> and returns it with <code>VirtualFree</code> before making a new one when the window changes size <a class="vref" data-day="4" data-t="13:15" data-label="Making sure we free any allocated memory before we resize, using VirtualFree()" href="#">13:15</a>. In an aside he points out that <code>VirtualProtect</code> can make freed memory untouchable, which catches stale pointers and use after free <a class="vref" data-day="4" data-t="15:20" data-label="Aside about VirtualProtect(), useful to prevent stale pointers and &quot;use after free&quot; bugs" href="#">15:20</a>. On day 12 the sound buffer raises the question of memory needed only briefly. He tries <code>alloca</code>, which takes it from the stack <a class="vref" data-day="12" data-t="43:30" data-label="Tangent: memory management & alloca" href="#">43:30</a>, and moves it to the heap instead <a class="vref" data-day="12" data-t="47:57" data-label="Nevermind, we'll put it on the heap" href="#">47:57</a>. A viewer points out that the <code>alloca</code> version had been allocating again on every frame <a class="vref" data-day="12" data-t="1:08:37" data-label="Allocating every frame was your bug with alloca. You were calling it in a loop." href="#">1:08:37</a>.</p>
+
+  <h2><small>Day 14</small>One allocation, at startup</h2>
+  <p>The episode spends its first part on why this is worth deciding before there is anything to store <a class="vref" data-day="14" data-t="5:35" data-label="Why talk about allocation now?" href="#">5:35</a>. The first complaint against allocating as you go: it spreads memory management across the whole code and makes it hard to keep track of <a class="vref" data-day="14" data-t="11:55" data-label="Problem: dynamic allocation spreads management across code, makes it opaque" href="#">11:55</a>.</p>
+  <p>The second is about round trips between the two halves of the program. Casey’s model for the platform layer treats the game as a service to the operating system <a class="vref" data-day="11" data-t="44:31" data-label="Game as a service to the OS (architecture style 2)" href="#">44:31</a>: the platform calls the game, the game does its work and returns. A game that allocates has to call back into the platform in the middle of that, one more crossing <a class="vref" data-day="14" data-t="13:18" data-label="Problem: allocation is another trip through the platform layer" href="#">13:18</a>, and the aim is to have as few of those as possible <a class="vref" data-day="14" data-t="1:07:38" data-label="What do you mean by 'avoiding round trips'?" href="#">1:07:38</a>. So the platform hands the memory over along with everything else the game needs, and <em>we won’t be allocating</em> <a class="vref" data-day="14" data-t="4:07" data-label="We won't be allocating." href="#">4:07</a>.</p>
+  <p>Instead the platform layer gets memory once and hands it to the game in two parts, one for things that are kept and one for things that can be recreated:</p>
+
+  <pre class="code" data-snip="game_memory"></pre>
+  <pre class="code" data-snip="win32_alloc14" data-hl="2-3,8-9"></pre>
+  <p class="cap">Day 14: 64&nbsp;MB permanent, 4&nbsp;GB transient, one <code>VirtualAlloc</code>. In debug builds the address is fixed at 2&nbsp;TB, so that pointers stored in the block are still right after the game code is reloaded.</p>
+
+  <p>The memory is required to start out as zero, which Windows provides <a class="vref" data-day="14" data-t="26:33" data-label="Yes, Virginia, memory comes zeroed." href="#">26:33</a>. Code written around that needs no separate initialisation step for most things. Viewers ask why pools and not fixed arrays <a class="vref" data-day="14" data-t="1:23:25" data-label="Why are you using pools instead of static allocation?" href="#">1:23:25</a>, and whether such a pool can fragment <a class="vref" data-day="14" data-t="1:31:01" data-label="Is it possible the pool will be fragmented?" href="#">1:31:01</a>.<sup><a class="fn" href="#q1">Q1</a></sup></p>
+
+  <h2><small>Day 34</small>The arena</h2>
+  <p>The arena appears while he is building a tile map and needs somewhere to put it <a class="vref" data-day="34" data-t="52:01" data-label="Implement InitializeArena() taking our new memory_index, and introduce PushStruct_() and its macro" href="#">52:01</a>. Three fields, and a function that moves one of them:</p>
+
+  <pre class="code" data-snip="arena34"></pre>
+  <pre class="code" data-snip="push34" data-hl="6-8"></pre>
+
+  <p><code>PushStruct</code> and <code>PushArray</code> are macros so that the type can be an argument: the macro works out the size and casts the result, and the caller gets a typed pointer.<sup><a class="fn" href="#q2">Q2</a></sup> Setting up is one call that points the arena at the permanent storage behind the game state:</p>
+
+  <pre class="code" data-snip="use34" data-hl="1-2,4,16"></pre>
+
+  <p>There is no free function. A viewer asks how that can be <a class="vref" data-day="34" data-t="1:42:42" data-label="How can you say you don't need to free up memory?" href="#">1:42:42</a>: everything here lives as long as the world does. If the arena runs out, the <code>Assert</code> stops the program. There is no alignment yet.<sup><a class="fn" href="#q3">Q3</a></sup><sup><a class="fn" href="#q4">Q4</a></sup></p>
+
+  <h2><small>Day 57</small>When one thing has to come back: free lists</h2>
+  <p>An arena can only give back from the end. World chunks and the blocks of entities inside them are created and dropped in no particular order. Casey takes the episode to talk about data structures and memory management <a class="vref" data-day="57" data-t="42:15" data-label="On spending time thinking about data structures vs memory management" href="#">42:15</a>, and the answer is a <em>free list</em>: a dropped item is linked onto a list and handed out again before anything new is pushed.</p>
+
+  <div data-viz="freelist"></div>
+
+  <pre class="code" data-snip="chunk599" data-hl="8-21,23-24"></pre>
+  <p class="cap">The world chunk allocator as it stands on day 599. It pushes a batch of chunks at once, a change made on day 543 <a class="vref" data-day="543" data-t="2:45:05" data-label="Change GetWorldChunk() to allocate space for chunks in bulk" href="#">2:45:05</a>.</p>
+
+  <p>The same shape turns up wherever items of one kind come and go: playing sounds, and in the debug system threads, open timing blocks and stored events. By day 599 there are two macros for it:</p>
+  <pre class="code" data-snip="freelist599"></pre>
+  <pre class="code" data-snip="playsound599" data-hl="5-12"></pre>
+  <p class="cap">A sound that finishes is linked back onto <code>FirstFreePlayingSound</code>. The arena only grows when more sounds play at once than ever before.<sup><a class="fn" href="#q5">Q5</a></sup></p>
+
+  <p>A free list works when every item is the same size. Entities are not, so from day 544 they are written one after another into fixed-size blocks, and it is the <em>blocks</em> that go on the free list <a class="vref" data-day="545" data-t="7:47" data-label="Take a look at the smaller memory footprint of our entity system" href="#">7:47</a>:</p>
+  <pre class="code" data-snip="entspace599" data-hl="3-18,23-24"></pre>
+
+  <h2><small>Day 85</small>Temporary memory</h2>
+  <p>The second pool gets an arena of its own, the <code>TransientArena</code> <a class="vref" data-day="85" data-t="6:40" data-label="Introduce TransientArena" href="#">6:40</a>, and with it a blackboard on the ways memory can be divided up <a class="vref" data-day="85" data-t="34:22" data-label="Blackboard: Memory partitioning schemes" href="#">34:22</a>. Then the piece that makes arenas practical for scratch work: remember how full the arena is, use it freely, put it back <a class="vref" data-day="85" data-t="47:49" data-label="Let the Arenas do pushes and pops" href="#">47:49</a>.<sup><a class="fn" href="#q6">Q6</a></sup></p>
+
+  <pre class="code" data-snip="temp85" data-hl="1-5,28-49"></pre>
+
+  <p>Freeing has become one assignment. <code>TempCount</code> counts the Begins that have no End yet, and <code>CheckArena</code> asserts that it is zero, so a forgotten End shows up at once. The pattern at a call site is always the same: Begin, push whatever is needed, End. Here it is in the sound mixer on day 599, whose two working buffers exist only while it mixes:</p>
+
+  <pre class="code" data-snip="mixer599" data-hl="7,14-15"></pre>
+
+  <p>And around the simulation: the entities near the camera are unpacked into a temporary region, simulated, packed back, and the region is dropped.<sup><a class="fn" href="#q7">Q7</a></sup></p>
+  <pre class="code" data-snip="sim599" data-hl="8,10"></pre>
+
+  <h2><small>Days 88 – 141</small>Separate arenas for separate jobs</h2>
+  <p>Temporary memory works like a stack: what was begun last must end first. Two jobs whose lifetimes overlap some other way cannot share one arena. The answer is more arenas, each with one job. The renderer gets a fixed buffer that draw commands are pushed into each frame <a class="vref" data-day="88" data-t="45:40" data-label="Allocate MaxPushBufferSize and store it in PushBufferBase" href="#">45:40</a>:</p>
+  <pre class="code" data-snip="rgroup88" data-hl="4-5"></pre>
+
+  <p>Day 131 moves ground rendering to a background thread. That work can outlive the frame that started it, so its scratch memory cannot come from the frame’s arena <a class="vref" data-day="131" data-t="28:55" data-label="Introduce task_with_memory" href="#">28:55</a>. Each of a fixed number of <em>tasks</em> gets its own arena, carved out of the big one <a class="vref" data-day="131" data-t="56:12" data-label="handmade.h: Implement SubArena" href="#">56:12</a>:</p>
+  <pre class="code" data-snip="sub131"></pre>
+  <pre class="code" data-snip="task131" data-hl="13-14,25"></pre>
+
+  <p>A viewer asks whether ending one task disturbs the others <a class="vref" data-day="131" data-t="1:12:02" data-label="@nicstop If one of the task_with_memory, which has several task_with_memory in front of it, calls EndTaskWithMemory first, will the stuff in front of it be screwed up? Or is this case not possible? Because I have a feeling that I don't understand something" href="#">1:12:02</a>, and Casey draws what lives in which arena <a class="vref" data-day="131" data-t="1:12:28" data-label="Blackboard: What goes in the arenas and how they work" href="#">1:12:28</a>. It does not: each task rewinds only its own.<sup><a class="fn" href="#q8">Q8</a></sup> Audio gets a split of its own on day 141 <a class="vref" data-day="141" data-t="51:54" data-label="Abstracting the audio arena" href="#">51:54</a>. An arena is three or four numbers, so having many costs nothing.</p>
+
+  <h2><small>Days 157 – 161</small>When lifetimes do not nest: a general-purpose allocator</h2>
+  <p>Assets (bitmaps and sounds) break the pattern. There is more of them than fits in memory, they are loaded when something needs them, and which can be thrown away depends on what the player does. The blackboard starts by ruling out a garbage collector <a class="vref" data-day="157" data-t="1:28" data-label="Our asset memory management problem can't be solved by a garbage collector" href="#">1:28</a>, sets out a way of thinking about memory management <a class="vref" data-day="157" data-t="3:40" data-label="A good way to think about memory management" href="#">3:40</a>, and names the problem: fragmentation <a class="vref" data-day="157" data-t="16:32" data-label="Memory fragmentation" href="#">16:32</a>. The choice is an allocator for blocks of any size, made <em>for educational reasons</em> <a class="vref" data-day="157" data-t="27:54" data-label="Another option: A variable allocator. It could defragment memory or merge contiguous freed spaces. We're choosing this one for educational reasons" href="#">27:54</a>.</p>
+  <p>Day 158 starts with the operating system doing the allocating, and adds the part that stays: keep a list of loaded assets in order of last use, and when memory runs out, drop the oldest <a class="vref" data-day="158" data-t="21:40" data-label="Evicting the least recently used asset" href="#">21:40</a>. Day 160 replaces the OS calls with a list of blocks he manages himself <a class="vref" data-day="160" data-t="6:45" data-label="Asset eviction and memory fragmentation, using a free list" href="#">6:45</a>: find the first free block that is large enough, split off the rest, and merge neighbours when one is freed <a class="vref" data-day="160" data-t="40:46" data-label="Doubly linked list of memory blocks" href="#">40:46</a>.</p>
+
+  <div data-viz="heap"></div>
+
+  <pre class="code" data-snip="alloc160" data-hl="11-13,64-69,97-105"></pre>
+  <p class="cap">The allocator in the day 165 snapshot, 119 lines. The arena’s push on day 34 was 11.</p>
+
+  <p>On day 161 Casey notes that walking the list on every allocation could become slow <a class="vref" data-day="161" data-t="19:16" data-label="Potential problem of this general-purpose allocator: The linked list could be too long to walk on each allocation" href="#">19:16</a>.</p>
+
+  <h2><small>Days 190 – 228</small>One arena per mode, and choices per push</h2>
+  <p>The debug system gets an arena to itself, so that looking at the game does not change what the game has room for <a class="vref" data-day="190" data-t="18:19" data-label="The memory for the DEBUGRenderGroup comes from the transient arena. It should come from the debug arena" href="#">18:19</a>. On day 216 it runs out anyway, and he starts on a way to free and grow before stopping <a class="vref" data-day="216" data-t="41:01" data-label="handmade.h: Consider providing the ability to allocate memory on demand" href="#">41:01</a>.</p>
+  <p>Day 226 adds title screen and cutscene modes beside the world. What was the world’s arena becomes the <code>ModeArena</code> <a class="vref" data-day="226" data-t="27:27" data-label="Changing the WorldArena in the game_state to ModeArena, to be used by all game modes" href="#">27:27</a>, and changing mode empties it. There is no shutdown code for a mode:</p>
+  <pre class="code" data-snip="mode599" data-hl="14"></pre>
+  <pre class="code" data-snip="playworld599" data-hl="4,6,13-14,24,31"></pre>
+  <p class="cap">Day 599. Entering the world clears the mode arena and pushes the new mode’s data onto it. The wait at the top of <code>SetGameMode</code> is for background tasks still using that data, added on day 228.</p>
+
+  <p>Day 228 also lets each push say what it wants: whether to clear the memory to zero, and on what boundary to align it <a class="vref" data-day="228" data-t="23:06" data-label="handmade.h: Introduce struct arena_push_params and inline arena_push_params in order to specify to the Push routines whether or not to clear to zero" href="#">23:06</a>. It follows him noticing that a large block was being cleared to zero <a class="vref" data-day="228" data-t="21:03" data-label="Debugger: Note that we may now be clearing a large block of memory to zero, run the game and use Debug-&gt;Break All to confirm that" href="#">21:03</a>. Clearing stays the default.</p>
+  <pre class="code" data-snip="params599" data-hl="4-6,11-13,46-50"></pre>
+
+  <h2><small>Days 341 – 346</small>The arena learns to grow</h2>
+  <p>Until now every arena has had a size chosen in advance. At the end of day 228 Casey had wondered about making arenas reach all the way down to the operating system <a class="vref" data-day="228" data-t="38:01" data-label="Consider making the memory arenas flow all the way down to the operating system level, making the debug system use a separate set of growable memory, and fixing the renderer's sorting" href="#">38:01</a>. Day 341 does it, starting with a blackboard on how arenas work now <a class="vref" data-day="341" data-t="7:09" data-label="Blackboard: How our arenas currently work" href="#">7:09</a> and one on dynamic arrays <a class="vref" data-day="341" data-t="9:32" data-label="Blackboard: Dynamic Array" href="#">9:32</a>. The first version is small: when the block is full, ask the platform for another.</p>
+
+  <pre class="code" data-snip="push341" data-hl="6-19"></pre>
+  <p class="cap">Day 341. The arena takes a new block and forgets the old one. Nothing links the blocks yet, so temporary memory would break.</p>
+
+  <p>Day 342 chains the blocks, so that ending temporary memory can walk back and free them <a class="vref" data-day="342" data-t="32:57" data-label="handmade_memory.h: Add Base to the temporary_memory struct to enable EndTemporaryMemory() to loop back over the blocks, and introduce FreeLastBlock()" href="#">32:57</a>.<sup><a class="fn" href="#q9">Q9</a></sup> A viewer asks the same day about another way to grow: reserve a very large range of memory and commit it as needed, so that the base pointer never changes <a class="vref" data-day="342" data-t="1:05:58" data-label="@zilarrezko Have you ever tried reserving a very large amount of memory, and then committing memory as needed, so the arena can grow without the base pointer changing?" href="#">1:05:58</a>.<sup><a class="fn" href="#q10">Q10</a></sup></p>
+
+  <div data-viz="grow"></div>
+
+  <pre class="code" data-snip="temp599" data-hl="17-23,26-44"></pre>
+
+  <p>The same day answers the question of where an arena should be kept. <code>BootstrapPushStruct</code> creates an arena on the stack, pushes a struct onto it, and then copies the arena <em>into</em> that struct <a class="vref" data-day="342" data-t="10:59" data-label="handmade_memory.h: Introduce BootstrapPushSize_() and BootstrapPushStruct() for all of the transient arena initialisation sites to use" href="#">10:59</a>. The object owns the memory it lives in:</p>
+  <pre class="code" data-snip="boot599" data-hl="5-9"></pre>
+  <pre class="code" data-snip="start599" data-hl="4,5-6,25-28"></pre>
+  <p class="cap">Day 599 startup. The game state, the frame arena and (inside <code>AllocateGameAssets</code>) the asset system are each bootstrapped. No sizes are given.</p>
+
+  <p>The header gets a motto on the way: <a class="vref" data-day="341" data-t="28:04" data-label="handmade_memory.h: NOTE(casey): PROGRAMMING! RAII = bad :( ZII = good :)" href="#">“RAII = bad, ZII = good”</a>. That is: rather than have each object construct and destroy itself, arrange for all-zero to be a valid empty state.</p>
+
+  <h3>The price: live code editing</h3>
+  <p>Since the early episodes the platform layer could record input and play it back in a loop while the code is changed. With one fixed block, saving the game’s state meant saving that block. With blocks allocated on demand, the platform has to keep a list of them <a class="vref" data-day="343" data-t="6:11" data-label="win32_handmade.h: Introduce a win32_memory_block struct and add a MemorySentinel to win32_state to enable us to iterate over the memory blocks" href="#">6:11</a> and deal with blocks allocated or freed during a loop. Day 344 also lets an arena opt out of being restored, which the asset system does <a class="vref" data-day="344" data-t="16:36" data-label="handmade_asset.cpp: Make AllocateGameAssets() bootstrap its own arena as NonRestoredMemory" href="#">16:36</a>.</p>
+
+  <h3>The dividend: catching overruns</h3>
+  <p>Because every block now comes from <code>VirtualAlloc</code>, the platform can put a page that may not be touched right after it (or before it). A write past the end then crashes at the instruction that does it, not later. Casey explains virtual memory <a class="vref" data-day="345" data-t="2:47" data-label="Blackboard: VirtualAlloc() and virtual memory mapping" href="#">2:47</a> and the guard page <a class="vref" data-day="345" data-t="8:23" data-label="Blackboard: Guard Page with VirtualProtect()" href="#">8:23</a>. Giving every single push its own block brings the game to a halt <a class="vref" data-day="345" data-t="19:51" data-label="&quot;It's 2016, and all you have to do to kill Windows is just allocate some memory&quot;" href="#">19:51</a>. With the sizes kept exact and checking switched on where wanted, it catches a bad write at once <a class="vref" data-day="345" data-t="51:57" data-label="handmade_memory.cpp: Toggle on the underflow checking in PushSize_(), run the game and immediately catch that offending write" href="#">51:57</a>.</p>
+  <pre class="code" data-snip="win32_599" data-hl="11-23,33-38"></pre>
+  <p class="cap">The whole operating-system side on day 599, header included. In the day 599 game code no arena turns the checks on; the mechanism is there for when one is needed.</p>
+
+  <p>Day 346 merges the two descriptions of a block, the arena’s and the platform’s, into one struct <a class="vref" data-day="346" data-t="10:10" data-label="handmade_platform.h: Introduce platform_memory_block struct which is shared with win32_memory_block" href="#">10:10</a>. The arena is left as a pointer to its current block. <code>SubArena</code> is gone: with growth, an object that needs its own arena simply has one.</p>
+
+  <pre class="code" data-snip="platblock599" data-hl="7-13"></pre>
+  <pre class="code" data-snip="arena599" data-hl="4-8"></pre>
+  <pre class="code" data-snip="push599" data-hl="12-15,17-43"></pre>
+  <p class="cap">Day 599. Growing, aligning and clearing are all of <code>PushSize</code>.</p>
+
+  <h2><small>Days 347 – 351</small>What it costs</h2>
+  <p>The platform’s list of blocks turns out to be getting corrupted; he adds a check that walks the list and finds the write that does it <a class="vref" data-day="347" data-t="15:34" data-label="win32_handmade.cpp: Introduce Win32VerifyMemoryListIntegrity()" href="#">15:34</a>. Day 350 makes the simulation multithreaded and runs into the fact that arenas are not safe to share between threads <a class="vref" data-day="350" data-t="1:32:32" data-label="Note the fact that the arenas are not multithreaded constructs" href="#">1:32:32</a>. The fix is not a lock. Each job is given memory that lives only as long as the job does <a class="vref" data-day="350" data-t="1:46:33" data-label="handmade_world_mode.cpp: Make DoWorldSim() allocate memory that exists only for the lifetime of the work" href="#">1:46:33</a>:</p>
+  <pre class="code" data-snip="dowork599" data-hl="7,17,22"></pre>
+
+  <p>The other cost is the clearing. A profile on day 351 shows one <code>PushStruct</code> taking surprisingly long <a class="vref" data-day="351" data-t="1:11:09" data-label="handmade_memory.h: Investigate why that PushStruct() is so expensive" href="#">1:11:09</a>. It is zeroing the memory, at about 7 cycles per byte <a class="vref" data-day="351" data-t="1:31:12" data-label="Break into the ZeroStruct() call in BeginWorldChange() and determine that the clear is costing 7 cycles per byte" href="#">1:31:12</a>. The fix at that call is to not ask for it <span class="cref" data-snip="sim351" data-hl="8">(<code>NoClear()</code>)</span>. The loop behind it, <span class="cref" data-snip="zero599">ZeroSize</span>, is still one byte at a time on day 599.</p>
+
+  <h2><small>Day 474</small>The frame arena</h2>
+  <p>For almost 400 episodes there was a “transient state” beside the game state, set up at startup and living as long as it. Day 474 removes the concept and puts a per-frame arena in its place <a class="vref" data-day="474" data-t="53:29" data-label="Subsume transient_state into game_state, cleaning out the MainGenerationID and TranArena in favour of a general FrameArena" href="#">53:29</a>. At the top of each frame the previous frame’s temporary memory is ended and a new one begun. Anything pushed during a frame is gone at the next, with no one responsible for it.<sup><a class="fn" href="#q11">Q11</a></sup><sup><a class="fn" href="#q12">Q12</a></sup></p>
+  <p>The first attempt cleared it too early: lighting textures pushed during one frame were still needed by the renderer. The fix is to rewind only just before the arena is used again <a class="vref" data-day="474" data-t="1:33:20" data-label="Change GameUpdateAndRender() to clear the FrameArenaTemp only right before using it" href="#">1:33:20</a>. The bug was a pointer that outlived its arena’s rewind.</p>
+
+  <h2><small>Days 497 – 526</small>The general-purpose allocator goes away</h2>
+  <p>Assets change shape once more. Bitmaps move into textures on the graphics card, where the game only holds a handle, and the block allocator is deleted <a class="vref" data-day="497" data-t="1:41:16" data-label="Delete asset_memory_header and introduce an asset_audio_buffer" href="#">1:41:16</a>. It had been in the code for about 340 episodes. Three simpler things replace it.</p>
+  <ul>
+    <li><b>Texture handles: a fixed number of slots.</b> When all are taken, the least recently used one is reused <a class="vref" data-day="507" data-t="1:06:29" data-label="Implement least-recently-used (LRU) texture handle recycling in GetBitmap()" href="#">1:06:29</a>.</li>
+    <li><b>Texture data on its way to the card: a circular buffer</b>, filled at one end and drained in order at the other <a class="vref" data-day="498" data-t="16:05" data-label="Implement the texture transfer buffer as an in-order circular buffer, augmenting texture_op_list with TransferMemory and related data" href="#">16:05</a>.</li>
+    <li><b>Sound samples: one large circular buffer</b> <a class="vref" data-day="526" data-t="48:24" data-label="Introduce ReserveSoundMemory() for LoadSound() (and the playback function) to know about the area of the crazy sound buffer that should not get evicted" href="#">48:24</a>.</li>
+  </ul>
+
+  <pre class="code" data-snip="lru599" data-hl="17-24,29-39"></pre>
+
+  <div data-viz="ring"></div>
+
+  <pre class="code" data-snip="ring599" data-hl="4-10,18"></pre>
+  <p class="cap">Day 599. There is no free and no list: a position that only counts up, and a mask that turns it into an offset.</p>
+
+  <p>One use of temporary memory left over in the asset code shows its other ending. A font is read into the arena inside temporary memory; if the read worked the memory is <em>kept</em>, and if it failed it is rewound:</p>
+  <pre class="code" data-snip="font599" data-hl="1-2,29,33"></pre>
+
+  <h2><small>Day 541</small>Seeing where it goes</h2>
+  <p>Every push in the game goes through a macro, and that is where the call site is recorded. Day 541 turns the recording into a viewer that draws each arena’s blocks to scale <a class="vref" data-day="541" data-t="3:25" data-label="Demo our memory profiler, with the determination to draw blocks at sizes proportional to their allocation size" href="#">3:25</a> and lists how much each line of code has taken <a class="vref" data-day="541" data-t="47:16" data-label="Set up DrawTopMemList() to display arena usage amounts per call-site, introducing debug_memory_callsite" href="#">47:16</a>. The macro that adds the file and line costs nothing in a release build, where it expands to nothing.<sup><a class="fn" href="#q13">Q13</a></sup></p>
+
+  <h2 id="api"><small>Reference</small>The API on day 599</h2>
+  <p>All of it is in <code>handmade_memory.h</code>. An arena needs no set-up: one that is all zeros is empty and usable.</p>
+
+  <h3>Getting memory</h3>
+  <table class="tl api">
+    <tr><th>Call</th><th>What you get</th></tr>
+    <tr><td><code>PushStruct(Arena, type)</code></td><td>One <code>type</code>, as a <code>type *</code>.</td></tr>
+    <tr><td><code>PushArray(Arena, Count, type)</code></td><td><code>Count</code> of them in a row.</td></tr>
+    <tr><td><code>PushSize(Arena, Size)</code></td><td><code>Size</code> bytes.</td></tr>
+    <tr><td><code>PushCopy(Arena, Size, Source)</code></td><td><code>Size</code> bytes, filled from <code>Source</code>.</td></tr>
+    <tr><td><code>PushString(Arena, Source)</code></td><td>A <code>string</code> (count and pointer) holding a copy.</td></tr>
+    <tr><td><code>PushStringZ(Arena, Source)</code></td><td>A zero-terminated copy of a C string.</td></tr>
+    <tr><td><code>PushAndNullTerminate(Arena, Length, Source)</code></td><td><code>Length</code> characters plus a terminating zero.</td></tr>
+    <tr><td><code>PushBuffer(Arena, Size)</code></td><td>A <code>buffer</code> (count and pointer) of <code>Size</code> bytes.</td></tr>
+  </table>
+  <p>The pushes that hand out raw memory take an optional last argument:</p>
+  <table class="tl api">
+    <tr><th>Argument</th><th>Effect</th></tr>
+    <tr><td><i>(nothing)</i></td><td>Cleared to zero, aligned to 4 bytes.</td></tr>
+    <tr><td><code>NoClear()</code></td><td>Not cleared. For memory you are about to overwrite.</td></tr>
+    <tr><td><code>AlignNoClear(16)</code></td><td>Aligned to 16 (as SIMD loads want), not cleared.</td></tr>
+    <tr><td><code>Align(16, true)</code></td><td>Aligned to 16, cleared or not as the second argument says.</td></tr>
+  </table>
+
+  <h3>Giving it back</h3>
+  <table class="tl api">
+    <tr><th>Call</th><th>Effect</th></tr>
+    <tr><td><code>temporary_memory T = BeginTemporaryMemory(Arena)</code></td><td>Marks the current position.</td></tr>
+    <tr><td><code>EndTemporaryMemory(T)</code></td><td>Everything pushed since the mark is gone. Blocks added since are freed.</td></tr>
+    <tr><td><code>KeepTemporaryMemory(T)</code></td><td>Closes the mark but keeps what was pushed.</td></tr>
+    <tr><td><code>Clear(Arena)</code></td><td>Empties the arena and returns all its blocks.</td></tr>
+    <tr><td><code>CheckArena(Arena)</code></td><td>Asserts that every Begin has had its End.</td></tr>
+  </table>
+
+  <h3>Creating arenas</h3>
+  <table class="tl api">
+    <tr><th>Call</th><th>Effect</th></tr>
+    <tr><td><code>memory_arena Arena = {};</code></td><td>An empty arena, on the stack or as a member of a struct.</td></tr>
+    <tr><td><code>BootstrapPushStruct(type, Member)</code></td><td>A <code>type</code> that lives inside its own arena, stored in <code>Member</code>.</td></tr>
+    <tr><td><code>… , NonRestoredArena())</code></td><td>Same, excluded from live-loop save and restore.</td></tr>
+    <tr><td><code>SetMinimumBlockSize(Arena, Size)</code></td><td>Smallest block this arena asks the platform for. Default 1&nbsp;MB.</td></tr>
+    <tr><td><code>Arena-&gt;AllocationFlags</code></td><td><code>PlatformMemory_OverflowCheck</code> or <code>UnderflowCheck</code> for guard pages.</td></tr>
+  </table>
+
+  <h3>Underneath</h3>
+  <p>Two calls into the platform layer, <code>AllocateMemory(Size, Flags)</code> and <code>DeallocateMemory(Block)</code>. The game sees only these two, so the arena code does not know which operating system it is running on.<sup><a class="fn" href="#q14">Q14</a></sup></p>
+
+  <h2 id="lifetimes"><small>The whole program</small>What lives how long</h2>
+  <p>The question asked of every piece of data is when it stops being needed. The answer picks where it goes.</p>
+
+  <div data-viz="run"></div>
+
+  <table class="tl">
+    <tr><th>Lives until</th><th>Where it goes on day 599</th><th>How it is freed</th></tr>
+    <tr><td>the end of the function</td><td>Local variables, on the stack</td><td>Returning</td></tr>
+    <tr><td>a matching point in the same code</td><td>Temporary memory on an arena: font loading, the simulation region</td><td><code>EndTemporaryMemory</code></td></tr>
+    <tr><td>the next frame</td><td><code>FrameArena</code>: mixer buffers, the simulation region, arrays used while reading asset files</td><td>Rewound at the top of the frame</td></tr>
+    <tr><td>a background job finishes</td><td><code>Task-&gt;Arena</code>, one of four</td><td><code>EndTaskWithMemory</code></td></tr>
+    <tr><td>the game changes mode</td><td><code>ModeArena</code>: title screen, cutscene or world</td><td><code>Clear</code></td></tr>
+    <tr><td>something removes it</td><td>A free list over an arena: world chunks, entity blocks, playing sounds</td><td>Linked back onto the list</td></tr>
+    <tr><td>room is needed for something else</td><td>Fixed slots and circular buffers: textures, sound samples</td><td>Overwritten, oldest first</td></tr>
+    <tr><td>the program exits</td><td><code>TotalArena</code>, the asset tables, the debug arena</td><td>Not freed. The operating system takes it back.</td></tr>
+  </table>
+
+  <h2><small>The method</small>The steps, as the episodes take them</h2>
+  <ol>
+    <li><b>Get memory in large pieces</b>, in one place, and keep the operating system out of the game code (day 14).</li>
+    <li><b>Make all-zero a valid state</b>, so that fresh memory needs no setting up (days 14, 341).</li>
+    <li><b>Push onto an arena</b> what shares a lifetime (day 34), and pass the arena to the function that makes new data, so that the caller chooses how long it lives.</li>
+    <li><b>Mark and rewind</b> for scratch work, and assert that every mark is closed (day 85).</li>
+    <li><b>Add an arena</b> when two lifetimes do not nest: a job, a thread, a mode, the debugger (days 131, 141, 190, 226, 350).</li>
+    <li><b>Add a free list</b> when items of one size come and go (days 57, 543).</li>
+    <li><b>Use something else</b> when neither fits: a general allocator (day 160), then fixed slots and circular buffers (days 498–526).</li>
+    <li><b>Make growth and failure the arena’s business</b>, not the caller’s: call sites do not check for running out (days 341–346).</li>
+    <li><b>Measure.</b> Guard pages for overruns (day 345), the profiler for clearing cost (day 351), a viewer for where it all went (day 541).</li>
+  </ol>
+
+  <h2><small>Today</small>What is available now</h2>
+  <p class="cap">This section is the LLM’s assessment, not something from the episodes.</p>
+  <ul>
+    <li><b>AddressSanitizer.</b> Compilers with AddressSanitizer (Clang, GCC, MSVC) can be told that a range of memory is off limits with <code>__asan_poison_memory_region</code>. Poisoning what an arena has just rewound turns a silent read through a stale pointer into a report, without the page-sized granularity of <code>VirtualProtect</code>.</li>
+    <li><b>Ready-made arenas.</b> <code>std::pmr::monotonic_buffer_resource</code> in C++17, <code>std.heap.ArenaAllocator</code> in Zig, the temporary allocator in Odin and the <code>bumpalo</code> crate in Rust.</li>
+  </ul>
+
+  <h2><small>Short on time?</small>The gold</h2>
+  <ul>
+    <li>Why not allocate as you go, day 14 <a class="vref" data-day="14" data-t="11:55" data-label="Problem: dynamic allocation spreads management across code, makes it opaque" href="#">11:55</a></li>
+    <li>Ways of dividing up memory, day 85 <a class="vref" data-day="85" data-t="34:22" data-label="Blackboard: Memory partitioning schemes" href="#">34:22</a></li>
+    <li>What goes in which arena, day 131 <a class="vref" data-day="131" data-t="1:12:28" data-label="Blackboard: What goes in the arenas and how they work" href="#">1:12:28</a></li>
+    <li>How to think about memory management, day 157 <a class="vref" data-day="157" data-t="3:40" data-label="A good way to think about memory management" href="#">3:40</a></li>
+    <li>Arenas that grow, day 341 <a class="vref" data-day="341" data-t="1:12" data-label="Blackboard: Expanding Arenas" href="#">1:12</a></li>
+    <li>Virtual memory and guard pages, day 345 <a class="vref" data-day="345" data-t="2:47" data-label="Blackboard: VirtualAlloc() and virtual memory mapping" href="#">2:47</a></li>
+    <li>A profiling session that finds a surprising cost, day 351 <a class="vref" data-day="351" data-t="1:11:09" data-label="handmade_memory.h: Investigate why that PushStruct() is so expensive" href="#">1:11:09</a></li>
+  </ul>
+
+  <h2 id="community"><small>Community questions</small>What other people asked about this</h2>
+  <p class="cap">From the Handmade Hero forum and the general Handmade Network forums, 2,540 threads, 2014 to 2026. Questions and answers are summarized by the LLM in its own words. The answers are their authors’ claims, which the LLM has not tested. Where Casey answered, it says so.</p>
+
+  <h3>About these passages</h3>
+  <div class="q" id="q1"><b>Q1. “What do I gain from one huge fixed pool?”</b> <span class="qm">2021 · <a href="https://hero.handmade.network/forums/code-discussion/t/8035-how_useful_is_it%252C_generally%252C_to_allocate_a_huge%252C_fixed-size%252C_permanent_memory_pool" target="_blank" rel="noopener">A huge, fixed-size pool?</a></span>
+  <p>Replies: not much by itself, and the later episodes no longer do it. One block was the simplest thing to start with. Blocks per system or per lifetime are just as good; start simple and split when you need to.</p></div>
+  <div class="q" id="q2"><b>Q2. “Why are PushSize and friends #defines?”</b> <span class="qm">2019 · <a href="https://hero.handmade.network/forums/code-discussion/t/6817-reasoning_behind_defines_for_pushsize_and_friends" target="_blank" rel="noopener">Reasoning behind #defines for PushSize</a></span>
+  <p>Replies: a macro lets every call site be redirected or given extra arguments at compile time without editing it. That is how the day 541 call-site recording works.</p></div>
+  <div class="q" id="q3"><b>Q3. “Don’t arenas need to worry about alignment?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/423-memory_arenas_and_alignment" target="_blank" rel="noopener">Memory arenas and alignment</a></span>
+  <p>Casey: yes. 16-byte align what matters, by aligning just the pushes that need it. Data alignment makes a large difference once code loads at full SIMD width.</p></div>
+  <div class="q" id="q4"><b>Q4. “Is an arena bad for the cache, with its fields far from its data?”</b> <span class="qm">2017 · <a href="https://hero.handmade.network/forums/code-discussion/t/2596-arena_cache_friendliness" target="_blank" rel="noopener">Arena cache friendliness</a></span>
+  <p>Reply: the arena’s fields are touched only when allocating, not while working on the data.</p></div>
+  <div class="q" id="q5"><b>Q5. “My path list comes from scratch memory but must outlive it.”</b> <span class="qm">2016 · <a href="https://hero.handmade.network/forums/code-discussion/t/1587-using_the_memory_arena_for_pathfinding_ran_into_an_issue%252C_how_to_keep_memory_around" target="_blank" rel="noopener">Pathfinding with arenas</a></span>
+  <p>Fixed-size paths had wasted most of their space. Suggested: a free list, or a sub-arena for path nodes. The asker combined the two.</p></div>
+  <div class="q" id="q6"><b>Q6. “My game’s memory keeps growing although I use temporary memory.”</b> <span class="qm">2020 · <a href="https://handmade.network/forums/t/7426-problem_with_transient_memory_in_sound" target="_blank" rel="noopener">Transient memory in sound</a></span>
+  <p>The mixer’s temporary memory was fine. The sound file was being loaded again every time it was played.</p></div>
+  <div class="q" id="q7"><b>Q7. “Is Begin/EndTemporaryMemory thread safe?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/719-begin_endtemporarymemory_thread_safe" target="_blank" rel="noopener">Temporary memory and threads</a></span>
+  <p>Casey: it need not be, because each thread’s memory comes from its own arena. The asker’s assertion turned out to be a negative sample count from audio underruns.</p></div>
+  <div class="q" id="q8"><b>Q8. “Random crashes traced to temporary memory in my audio thread.”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/737-thread_safety_of_the_memory_allocator" target="_blank" rel="noopener">Thread safety of the allocator</a></span>
+  <p>Casey: nothing in the game was thread safe at the time except what ran in tasks, and tasks allocate from sub-stacks of their own to avoid locking against the main code.</p></div>
+  <div class="q" id="q9"><b>Q9. “Since day 342, clearing an arena is no longer free. Is that a step back?”</b> <span class="qm">2021 · <a href="https://hero.handmade.network/forums/code-discussion/t/8154-clearing_memory_arenas_efficiently" target="_blank" rel="noopener">Clearing arenas efficiently</a></span>
+  <p>Reply: yes, it can be slower, but there are few blocks, and long-lived arenas are rarely cleared.</p></div>
+  <div class="q" id="q10"><b>Q10. “How big should each commit be in a reserve-and-commit arena?”</b> <span class="qm">2021 · <a href="https://hero.handmade.network/forums/t/8097-mem_reserve_style_arena_and_obj_file_format_parser" target="_blank" rel="noopener">MEM_RESERVE style arena</a></span>
+  <p>A reply: committing 4&nbsp;KB at a time means many system calls; use 1&nbsp;MB or so. Keep two positions, used and committed. The asker’s failure with 2&nbsp;GB was integer overflow in their <code>GB</code> macro.</p></div>
+  <div class="q" id="q11"><b>Q11. “How does this scheme cover a whole game?”</b> <span class="qm">2020 · <a href="https://handmade.network/forums/t/7217-better_understanding_casey%2527s_stack_based_memory_allocation_system" target="_blank" rel="noopener">Casey’s stack-based allocation</a></span>
+  <p>A reply: think in lifetimes and systems, with an arena for each lifetime (a frame, a level, an animation). For small objects with no predictable lifetime, use a pool.</p></div>
+  <div class="q" id="q12"><b>Q12. “Does the frame arena really call VirtualAlloc every frame?”</b> <span class="qm">2018 · <a href="https://hero.handmade.network/forums/code-discussion/t/3387-question_about_framearena" target="_blank" rel="noopener">FrameArena</a></span>
+  <p>Reply: it did a handful of times per frame in their test. If that mattered, one could use larger blocks or keep freed blocks on a list.</p></div>
+  <div class="q" id="q13"><b>Q13. “How can I record where each allocation came from?”</b> <span class="qm">2021 · <a href="https://hero.handmade.network/forums/code-discussion/t/8225-get_caller_location_for_memory_allocation" target="_blank" rel="noopener">Caller location</a></span>
+  <p>The asker had copied the days 539–541 macros and was stuck on allocations made by a C++ constructor. A reply: wrap the declaration in a macro that passes the file name to the constructor.</p></div>
+  <div class="q" id="q14"><b>Q14. “How should a library handle memory?”</b> <span class="qm">2015 · Casey answered · <a href="https://hero.handmade.network/forums/code-discussion/t/763-stack_persistence_vs._api_simplicity" target="_blank" rel="noopener">Stack persistence vs. API simplicity</a></span>
+  <p>Casey: ask for memory in as few, large pieces as possible, and let the caller supply it: one function reports the size needed, another builds the thing in the memory given. Most allocation patterns can be handled by a few stacks that are popped at different times.</p></div>
+
+  <h3>Related, not tied to a passage</h3>
+  <div class="q" id="q15"><b>Q15. “How do you do dynamic arrays with arenas?”</b> <span class="qm">2020 · <a href="https://handmade.network/forums/t/7507-how_are_handmade_people_handling_dynamic_arrays" target="_blank" rel="noopener">Dynamic arrays</a></span>
+  <p>The asker: temporary memory, free lists and arenas cover almost everything until doubling arrays appear; those really want a heap. A reply: reserve a large range and commit as the array grows, though that is not a general answer for many small arrays.</p></div>
+  <div class="q" id="q16"><b>Q16. “I preallocate everything. What about data whose size I don’t know?”</b> <span class="qm">2017 · <a href="https://hero.handmade.network/forums/code-discussion/t/2571-preallocted_memory_and_dynamic_arrays" target="_blank" rel="noopener">Preallocated memory and dynamic arrays</a></span>
+  <p>Suggestions: put the counts in your file format’s header so the size is known before loading, and where it truly cannot be known, use a linked list of chunks.</p></div>
+
+  <footer>Sources: Handmade Hero source snapshots (days 4–599) and the Handmade Hero Episode Guide (guide.handmadehero.org). Community questions: handmade.network forums, linked individually. Notes on Windows, C runtime and compiler names: written from Microsoft Learn, the GCC manual and the Intel Intrinsics Guide, linked in each box. Code © Molly Rocket, Inc., shown for commentary. Diagram values are illustrative.</footer>
+</article>
+<div class="margin"></div>
+</div>
+
+<svg id="wire"><path id="wpath" d=""/><circle id="wdot" r="3.5" cx="0" cy="0"/></svg>
+
+<div id="vcard" role="dialog" aria-label="Video preview">
+  <div id="vhead"><span class="t" id="vt">0:00</span><span class="l" id="vl"></span><span id="vq"></span><a id="vyt" target="_blank" rel="noopener">open on YouTube ↗</a></div>
+  <div id="vwrap"><div id="vstate"></div></div>
+</div>
+
+<div id="cpop"></div>
+
+<svg id="wire2"></svg>
+<script src="snippets.js"></script>
+<script src="defs.js"></script>
+<script src="defs_ext.js"></script>
+<script src="defs_auto.js"></script>
+<script src="defs_win32.js"></script>
+<script src="defs_names.js"></script>
+<script src="intr.js"></script>
+<script src="hmh.js"></script>
+<script src="simd_viz.js"></script>
+<script src="mem_viz.js"></script>
+</body>
+</html>
