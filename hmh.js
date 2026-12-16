@@ -451,87 +451,88 @@ document.querySelectorAll("#article code").forEach(c=>{
   c.innerHTML = html; c.classList.add("symhost"); c.dataset.day = 9999;   /* these notes are not tied to a day */
 });
 
-/* ---------- video: one pooled YouTube player ---------- */
+/* ---------- video: YouTube players, made on demand ---------- */
 const vcard=document.getElementById("vcard"), wire=document.getElementById("wire"),
       wpath=document.getElementById("wpath"), wdot=document.getElementById("wdot"),
       vstate=document.getElementById("vstate");
 let player=null, playerReady=false, soundOK=false, pinned=false, activeEl=null, pending=null,
     showTimer=null, rafId=0, blockedTimer=null;
 
-const tag = document.createElement("script"); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
-
-/* A small pool of YouTube players. One is visible (act); the others sit hidden and
-   silently pre-load the moments nearest to the viewport, then pause. Hovering a tag
-   whose moment is already buffered just swaps that player in. */
-const NSLOTS = 4, slots = []; let act = null;
+/* Nothing is requested from YouTube until a video is first asked for (a tag is hovered, focused
+   or pressed) or preloading is switched on. One player is made then; a second one only for
+   preloading: it sits hidden, loads the moment nearest to the middle of the window and pauses. */
+const slots = []; let act = null, apiState = 0;   /* 0 not asked for, 1 loading, 2 ready */
 const vwrapEl = document.getElementById("vwrap");
-window.onYouTubeIframeAPIReady = () => {
-  for(let i=0;i<NSLOTS;i++){
-    const div = document.createElement("div"); div.className="pslot";
-    const host = document.createElement("div"); div.appendChild(host);
-    vwrapEl.insertBefore(div, vstate);
-    const s = {div, p:null, ready:false, vid:null, key:null, warming:false};
-    s.p = new YT.Player(host, {
-      width:"100%", height:"100%",
-      playerVars:{playsinline:1, rel:0, modestbranding:1, controls:1, enablejsapi:1, origin:location.origin},
-      events:{
-        onReady:()=>{
-          s.ready=true;
-          if(!act){ act=s; s.div.classList.add("on"); player=s.p; playerReady=true; }
-          if(pending){ const p=pending; pending=null; playMoment(p.id,p.t); }
-          scheduleWarm();
-        },
-        onStateChange:e=>{
-          if(e.data===YT.PlayerState.PLAYING){
-            if(s.warming){ setTimeout(()=>{ if(s.warming){ s.warming=false; try{ s.p.pauseVideo(); }catch(_){} warmDone(); } }, 1800); }
-            else if(s===act){ setState(""); clearTimeout(blockedTimer); applyQuality(); }
-          }
-        },
-        onPlaybackQualityChange:e=>{ if(s===act) showActualQuality(e.data); }
-      }
-    });
-    slots.push(s);
-  }
-};
+function ensurePlayers(){
+  if(apiState===2){ while(slots.length < (preload?2:1)) addSlot(); return; }
+  if(apiState===1) return;
+  apiState = 1;
+  const tag = document.createElement("script"); tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = ()=>{ apiState=0; tag.remove(); if(pending) setState("YouTube could not be reached"); };
+  document.head.appendChild(tag);
+}
+window.onYouTubeIframeAPIReady = () => { apiState=2; ensurePlayers(); };
+function addSlot(){
+  const div = document.createElement("div"); div.className="pslot";
+  const host = document.createElement("div"); div.appendChild(host);
+  vwrapEl.insertBefore(div, vstate);
+  const s = {div, p:null, ready:false, vid:null, key:null, warming:false};
+  slots.push(s);
+  s.p = new YT.Player(host, {
+    host:"https://www.youtube-nocookie.com",
+    width:"100%", height:"100%",
+    playerVars:{playsinline:1, rel:0, modestbranding:1, controls:1, enablejsapi:1, origin:location.origin},
+    events:{
+      onReady:()=>{
+        s.ready=true;
+        if(!act){ act=s; s.div.classList.add("on"); player=s.p; playerReady=true; }
+        if(pending){ const p=pending; pending=null; if(activeEl) placeCard(activeEl); playMoment(p.id,p.t); }
+        scheduleWarm();
+      },
+      onStateChange:e=>{
+        if(e.data===YT.PlayerState.PLAYING){
+          if(s.warming){ setTimeout(()=>{ if(s.warming){ s.warming=false; try{ s.p.pauseVideo(); }catch(_){} warmDone(); } }, 1800); }
+          else if(!vcard.classList.contains("show")){ try{ s.p.pauseVideo(); }catch(_){} }   /* the card closed while it was still loading */
+          else if(s===act){ setState(""); clearTimeout(blockedTimer); applyQuality(); }
+        }
+      },
+      onPlaybackQualityChange:e=>{ if(s===act) showActualQuality(e.data); }
+    }
+  });
+}
 function activate(s){
   if(act!==s){ if(act) act.div.classList.remove("on"); s.div.classList.add("on"); act=s; player=s.p; }
 }
 
-/* ---- background preloading ---- */
+/* ---- background preloading, off unless the reader switches it on ---- */
 const preBox = document.getElementById("pre");
-let preload = true; try{ const s=localStorage.getItem("hmhPreload"); if(s!==null) preload = s==="1"; }catch(_){}
+let preload = false; try{ const s=localStorage.getItem("hmhPreload"); if(s!==null) preload = s==="1"; }catch(_){}
 preBox.checked = preload;
 let warmBusy=false, warmT=null, warmGuard=null;
-function scheduleWarm(){ clearTimeout(warmT); warmT=setTimeout(runWarm, 700); }
+function scheduleWarm(){ clearTimeout(warmT); if(preload) warmT=setTimeout(runWarm, 700); }
 function warmDone(){ warmBusy=false; clearTimeout(warmGuard); scheduleWarm(); }
 function runWarm(){
   if(!preload || warmBusy || vcard.classList.contains("show") || !slots.some(s=>s.ready)) return;
   const mid = innerHeight/2;
   const refs = [...document.querySelectorAll(".vref")].map(el=>{ const r=el.getBoundingClientRect(); return {el, d:Math.abs((r.top+r.bottom)/2-mid)}; }).sort((a,b)=>a.d-b.d);
-  const want = [];
-  for(const {el} of refs){
-    const v=VIDEOS[+el.dataset.day]; if(!v) continue;
-    const t=parseTime(el.dataset.t), key=v.id+"@"+t;
-    if(!want.some(w=>w.key===key)) want.push({key,id:v.id,t});
-    if(want.length>=NSLOTS-1) break;
-  }
-  const m = want.find(w=>!slots.some(s=>s.key===w.key)); if(!m) return;
-  const victim = slots.find(s=>s.ready && s!==act && !s.key) ||
-                 slots.find(s=>s.ready && s!==act && !want.some(w=>w.key===s.key));
-  if(!victim) return;
-  warmBusy=true; victim.warming=true; victim.vid=m.id; victim.key=m.key;
-  try{ victim.p.mute(); victim.p.loadVideoById({videoId:m.id, startSeconds:m.t, suggestedQuality:QUALS[qIdx][1]}); }catch(_){}
+  const near = refs.find(({el})=>VIDEOS[+el.dataset.day]); if(!near) return;
+  const id=VIDEOS[+near.el.dataset.day].id, t=parseTime(near.el.dataset.t);
+  if(slots.some(s=>s.vid===id)) return;   /* a player already holds this video and only has to jump */
+  const spare = slots.find(s=>s.ready && s!==act); if(!spare) return;
+  warmBusy=true; spare.warming=true; spare.vid=id; spare.key=id+"@"+t;
+  try{ spare.p.mute(); spare.p.loadVideoById({videoId:id, startSeconds:t, suggestedQuality:QUALS[qIdx][1]}); }catch(_){}
   clearTimeout(warmGuard);
-  warmGuard=setTimeout(()=>{ if(victim.warming){ victim.warming=false; victim.key=null; try{ victim.p.pauseVideo(); }catch(_){} } warmBusy=false; scheduleWarm(); }, 9000);
+  warmGuard=setTimeout(()=>{ if(spare.warming){ spare.warming=false; spare.key=null; try{ spare.p.pauseVideo(); }catch(_){} } warmBusy=false; scheduleWarm(); }, 9000);
 }
 preBox.addEventListener("change",()=>{
   preload = preBox.checked;
   try{ localStorage.setItem("hmhPreload", preload?"1":"0"); }catch(_){}
-  if(preload) scheduleWarm();
+  if(preload){ ensurePlayers(); scheduleWarm(); }
   else { clearTimeout(warmT); clearTimeout(warmGuard); warmBusy=false;
     slots.forEach(s=>{ if(s!==act && s.ready){ s.warming=false; s.key=null; try{ s.p.pauseVideo(); }catch(_){} } }); }
 });
-addEventListener("scroll",()=>{ if(preload) scheduleWarm(); }, {passive:true});
+addEventListener("scroll", scheduleWarm, {passive:true});
+if(preload) ensurePlayers();
 
 /* ---- quality: a preference we ask YouTube for; it has the last word ---- */
 const CARD_PX = [640,640,854,1280,1920];
@@ -565,10 +566,10 @@ qSlider.addEventListener("input",()=>{
 function setState(msg){ vstate.textContent=msg; vstate.classList.toggle("on", !!msg); }
 
 function playMoment(id, t){
-  if(!playerReady){ pending={id,t}; setState("loading player…"); return; }
+  if(!playerReady){ pending={id,t}; setState("loading player…"); ensurePlayers(); return; }
   const key = id+"@"+t;
-  /* a slot that already holds this moment wins; otherwise reuse an empty slot, then the current one */
-  const s = slots.find(x=>x.ready && x.key===key) || slots.find(x=>x.ready && !x.key && !x.warming) || (act && act.ready ? act : slots.find(x=>x.ready));
+  /* a player that holds this moment wins, then one that holds this video (it only has to jump), then the current one */
+  const s = slots.find(x=>x.ready && x.key===key) || slots.find(x=>x.ready && x.vid===id) || act;
   if(s.warming){ s.warming=false; if(warmBusy) warmDone(); }
   activate(s);
   if(soundOK){ player.unMute(); player.setVolume(85); } else { player.mute(); }
@@ -655,7 +656,7 @@ function showVideo(el){
 }
 function hideVideo(force){
   if(pinned && !force) return;
-  pinned=false;
+  pinned=false; pending=null;
   clearTimeout(showTimer); clearTimeout(blockedTimer);
   vcard.classList.remove("show"); wire.classList.remove("show");
   if(activeEl){ activeEl.classList.remove("active"); activeEl=null; }
@@ -681,19 +682,6 @@ document.addEventListener("pointerdown",e=>{
     if(playerReady && vcard.classList.contains("show")){ player.unMute(); player.setVolume(85); } }
   if(pinned && !vcard.contains(e.target) && !(e.target.closest && e.target.closest(".vref"))) hideVideo(true);
 }, true);
-
-/* warm up: cue the first moment of whichever section is on screen, so the first hover is fast */
-const cueObs = new IntersectionObserver(es=>{
-  es.forEach(e=>{
-    if(preload || !e.isIntersecting || !playerReady || vcard.classList.contains("show")) return;
-    const first = e.target.nextElementSibling && e.target.nextElementSibling.querySelector(".vref") ||
-                  (e.target.querySelector && e.target.querySelector(".vref"));
-    const ref = first || null; if(!ref) return;
-    const v = VIDEOS[+ref.dataset.day]; if(!v || act.vid===v.id) return;
-    try{ player.mute(); player.cueVideoById({videoId:v.id, startSeconds:parseTime(ref.dataset.t), suggestedQuality:QUALS[qIdx][1]}); act.vid=v.id; act.key=null; }catch(_){}
-  });
-},{threshold:.6});
-document.querySelectorAll("article h2").forEach(h=>cueObs.observe(h));
 
 /* ---------- code popup (level 0) ---------- */
 const cpop=document.getElementById("cpop"); let cTimer=null, cActive=null, cPinned=false;
