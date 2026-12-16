@@ -1,6 +1,7 @@
 "use strict";
 /* ---------- data ---------- */
 const VIDEOS = {
+  279:{id:"yJjVBh7r9-s", title:"Finishing World Chunk Entity Storage"},
   94:{id:"GKVMOmEGVoQ", title:"Converting sRGB to Light-linear Space"},
   607:{id:"th7U72CBj3A", title:"Finishing Debugging the Grid Raycaster"},
   608:{id:"rVJw10RkR9c", title:"Visualizing Lighting Values"},
