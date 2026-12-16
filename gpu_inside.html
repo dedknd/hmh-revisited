@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" class="hmn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handmade Hero: Inside the GPU</title>
+<link rel="stylesheet" href="hmh.css">
+<link rel="stylesheet" href="viz.css">
+<style>@media (max-width:600px){.qctl{grid-template-columns:1fr}.qctl label,.qctl input,.qctl output,.qctl .qticks{grid-column:1;grid-row:auto}.qctl output{min-width:0}.cref{white-space:normal;overflow-wrap:anywhere}}</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="theme.js"></script>
+</head>
+<body>
+
+<div id="banner"><b>Sound is off.</b> Click anywhere on the page once and hover videos will play <b>with sound</b>. (Browsers require one click first.)</div>
+
+<div class="page">
+<article id="article">
+  <nav class="threads"><a href="index.html">← Memory</a><a href="simd.html">← SIMD</a><a href="threads.html">← Threads</a><a href="gpu.html">← GPU</a><b>Inside the GPU</b></nav>
+  <div class="eyebrow">Handmade Hero · an addition to the GPU thread</div>
+  <h1>Inside the GPU: one sprite, followed to the screen</h1>
+  <p class="srcnote"><b>This whole page is an addition by the LLM. It is not in the episodes.</b> Casey’s own introduction to how a GPU works is day 236 <a class="vref" data-day="236" data-t="29:03" data-label="Blackboard: How a GPU core works" href="#">29:03</a>. The hardware facts here come from two Nvidia documents: <a href="https://developer.nvidia.com/content/life-triangle-nvidias-logical-pipeline" target="_blank" rel="noopener">Life of a triangle</a>, an article about the generations before Pascal that describes the logical pipeline, and the <a href="https://docs.nvidia.com/cuda/pascal-tuning-guide/index.html" target="_blank" rel="noopener">Pascal tuning guide</a> for the unit counts of one chip, GP104 (2016, the GeForce 10 series). The diagrams are simplified models. The order in which a real chip schedules work, and the machine instructions a driver produces from a shader, are not in these documents, so the timings below are made up to show the mechanism. Written by Claude Sonnet 5.5 and checked against the two documents by Claude Opus 5.5.</p>
+  <p class="sub">The sprite is the hero’s head, the art the game drew up to day 483. The shaders are the game’s own, from days 369 and 372.</p>
+  <div class="qctl">
+    <label for="q">Video quality</label>
+    <input id="q" type="range" min="0" max="4" step="1" value="3" aria-label="Video quality">
+    <span class="qticks"><i>auto</i><i>360p</i><i>480p</i><i>720p</i><i>1080p</i></span>
+    <output id="qout" for="q"></output>
+  </div>
+  <label class="pctl"><input type="checkbox" id="pre" checked> Preload nearby videos in the background <span>(instant playback; uses bandwidth)</span></label>
+  <details class="words" open><summary>Words used on this page</summary>
+  <dl>
+    <dt>thread</dt><dd>One run of a shader, for one corner or one pixel.</dd>
+    <dt>warp</dt><dd>32 threads that execute the same instruction at the same moment.</dd>
+    <dt>quad</dt><dd>A block of 2 × 2 pixels, always worked on together.</dd>
+    <dt>helper</dt><dd>A thread for a pixel outside the triangle, run only because its quad neighbours need it.</dd>
+    <dt>branch, masked</dt><dd>A branch is an <code>if</code>. A masked thread waits, doing nothing, while others in its warp run the other side.</dd>
+    <dt>register</dt><dd>The small, fast storage a thread keeps its values in.</dd>
+    <dt>cycle</dt><dd>One tick of the chip’s clock.</dd>
+    <dt>mip level</dt><dd>A smaller copy of a texture, used when it is drawn small.</dd>
+  </dl>
+  </details>
+
+
+  <h2><small>1</small>Before the card does anything</h2>
+  <p>The game’s draw calls go to the graphics driver. The driver checks them and writes commands into a <em>pushbuffer</em>, a queue the GPU reads. On the chip, a front end takes the commands, and a primitive distributor splits the triangles into batches for the clusters of processors. Casey draws the pushbuffer on day 236 <a class="vref" data-day="236" data-t="46:14" data-label="Blackboard: &quot;Pushbuffer&quot;" href="#">46:14</a>.</p>
+
+  <h2><small>2</small>Vertices, 32 at a time</h2>
+  <p>The work runs on <em>streaming multiprocessors</em> (SMs). An SM does not run single threads: it runs <em>warps</em>, groups of 32 threads that execute the same instruction together. Each vertex is one thread. In the day 369 code a sprite is two triangles of three vertices each; from day 372 it is one strip of four.</p>
+  <pre class="code" data-snip="shader369" data-hl="14,16-17,19-20,22"></pre>
+
+  <h2><small>3</small>From triangles to pixels, in squares of four</h2>
+  <p>A raster engine finds the pixels a triangle covers. They are handed out in blocks of 2 × 2, a <em>quad</em>, and a warp holds eight quads. A pixel of a quad that the triangle does not cover still runs, as a <em>helper</em>: its neighbours need its values, for example to choose a mip level. Its result is thrown away.</p>
+  <div data-viz="quads"></div>
+
+  <h2><small>4</small>One instruction for 32 threads</h2>
+  <p>The threads of a warp advance in lockstep. When some take a branch and others do not, the ones not taking it are masked: they wait while the others execute, and the warp pays for both sides. Casey explains this for <code>if</code> statements on day 236 <a class="vref" data-day="236" data-t="33:05" data-label="Blackboard: How if statments are executed on a GPU" href="#">33:05</a>. The game’s fragment shader of day 372 has such a branch.</p>
+  <pre class="code" data-snip="discard372" data-hl="10-11,23"></pre>
+  <div data-viz="lanes"></div>
+
+  <h2><small>5</small>Waiting for the texture</h2>
+  <p>Reading a texture means fetching from memory, which takes longer than arithmetic. The warp scheduler switches to another warp that is ready. Every thread of every warp on the SM keeps its registers in one register file, so a shader that needs more registers leaves room for fewer warps to switch between.</p>
+  <div data-viz="sched"></div>
+
+  <h2><small>6</small>Into the picture</h2>
+  <p>Finished pixels go to the render output units (ROPs), which run the depth test and blend the colour into the render target. The pipeline keeps the order in which the triangles were submitted.</p>
+
+  <h2><small>All six steps</small>One sprite on one clock</h2>
+  <p>The diagram runs the steps above together. Press play, or step one cycle at a time: the draw call, the four corners, the rasterizer’s blocks of 2 × 2, warps taking turns on a processor while their textures arrive, and pixels reaching the picture. The order of the stages follows Nvidia’s description; how long each takes is made up.</p>
+  <div data-viz="journey"></div>
+
+  <h2><small>One chip</small>GP104 in numbers</h2>
+  <table class="tl">
+    <tr><th>Part</th><th>Amount</th></tr>
+    <tr><td>Streaming multiprocessors</td><td>up to 20</td></tr>
+    <tr><td>Warp schedulers per SM</td><td>4</td></tr>
+    <tr><td>Single-precision cores per SM</td><td>128</td></tr>
+    <tr><td>Registers per SM</td><td>65,536 of 32 bits</td></tr>
+    <tr><td>Warps resident per SM</td><td>up to 64</td></tr>
+  </table>
+  <p class="cap">From the <a href="https://docs.nvidia.com/cuda/pascal-tuning-guide/index.html" target="_blank" rel="noopener">Pascal tuning guide</a>, which gives the last two rows for Pascal as a whole.</p>
+
+  <footer>Sources: Handmade Hero source snapshots (days 369 and 372), the Handmade Hero Episode Guide (guide.handmadehero.org) and the two Nvidia documents linked at the top. Notes on code names link their source in each box. Code and artwork from Handmade Hero: © Molly Rocket, Inc., shown for commentary.</footer>
+</article>
+<div class="margin"></div>
+</div>
+
+<svg id="wire"><path id="wpath" d=""/><circle id="wdot" r="3.5" cx="0" cy="0"/></svg>
+
+<div id="vcard" role="dialog" aria-label="Video preview">
+  <div id="vhead"><span class="t" id="vt">0:00</span><span class="l" id="vl"></span><span id="vq"></span><a id="vyt" target="_blank" rel="noopener">open on YouTube ↗</a></div>
+  <div id="vwrap"><div id="vstate"></div></div>
+</div>
+
+<div id="cpop"></div>
+
+<svg id="wire2"></svg>
+<script src="snippets_gpu.js"></script>
+<script src="defs.js"></script>
+<script src="defs_ext.js"></script>
+<script src="defs_auto.js"></script>
+<script src="defs_names.js"></script>
+<script src="defs_win32.js"></script>
+<script src="defs_gl.js"></script>
+<script src="defs_uses.js"></script>
+<script src="intr.js"></script>
+<script src="hmh.js"></script>
+<script src="art_hero.js"></script>
+<script src="gpu_inside.js"></script>
+</body>
+</html>

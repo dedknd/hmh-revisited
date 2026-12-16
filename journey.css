@@ -1,0 +1,83 @@
+/* the model-to-screen diagram (journey.js) */
+.jviz .vstage{padding:12px 14px 6px}
+.jviz .viewer{position:relative;border:1px solid var(--rule);background:var(--code-bg);border-radius:8px;overflow:hidden;touch-action:pan-y}
+.jviz #j_gl{display:block;width:100%;aspect-ratio:16/9;height:auto}
+.jviz #j_ov{position:absolute;left:0;top:0;width:100%;height:auto;aspect-ratio:16/9;cursor:grab}
+.jviz #j_ov:active{cursor:grabbing}
+.jviz .jcap{padding:8px 14px 10px;border-top:1px solid var(--rule);min-height:3.6em;font:14px/1.5 system-ui,Segoe UI,sans-serif}
+.jviz .jcap b{color:var(--accent)}
+.jviz .vbar{flex-wrap:wrap;border-top:0;padding:10px 0 2px}
+.jviz .vbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.jviz .vbar .sp{flex:0 0 100%;height:0}
+.jviz .vbar .lbl{font-size:12.5px;color:var(--muted)}
+.jviz .scrub{width:100%;margin:6px 0 0;accent-color:var(--accent)}
+.jviz .ticks{display:flex;justify-content:space-between;font:11px system-ui,Segoe UI,sans-serif;color:var(--muted);padding:0 4px 6px}
+.jviz .jpanel{display:grid;grid-template-columns:fit-content(540px) minmax(0,1fr);gap:8px 26px;padding:12px 14px 14px;border-top:1px solid var(--rule);font:13px/1.45 system-ui,Segoe UI,sans-serif}
+.jviz .jh{font-weight:600;font-size:15px;margin:0 0 2px}
+.jviz .why{margin:2px 0 10px;color:var(--muted)}
+.jviz .eq{display:grid;grid-template-columns:repeat(5,auto);column-gap:8px;row-gap:5px;align-items:center;justify-items:center}
+.jviz .eq.eqtext{display:block}
+.jviz .op{font-size:18px;color:var(--muted)}
+.jviz .mat,.jviz .vec{display:inline-grid;gap:2px 4px;padding:4px 7px;border-left:2px solid var(--fg);border-right:2px solid var(--fg);border-radius:3px}
+.jviz .mat{grid-template-columns:repeat(4,62px)}
+.jviz #j_mwrap{position:relative}
+.jviz .mcols{position:absolute;left:9px;top:-22px;display:grid;grid-template-columns:repeat(4,62px);column-gap:4px;text-align:center;font:11px system-ui,Segoe UI,sans-serif;color:var(--muted);white-space:nowrap}
+.jviz .mcols .cref{font-size:10.5px}
+.jviz .eq.hascols{padding-top:22px}
+.jviz .cpre{font:11.5px system-ui,Segoe UI,sans-serif;color:var(--muted);margin-right:4px}
+.jviz .mat input{-moz-appearance:textfield;appearance:textfield;box-sizing:border-box}
+.jviz .mat input::-webkit-inner-spin-button,.jviz .mat input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.jviz .vec{grid-template-columns:66px}
+.jviz .mat input,.jviz .mat span,.jviz .vec span{width:100%;font:12px "Fira Mono",Consolas,monospace;text-align:right;background:transparent;color:var(--fg);border:1px solid transparent;border-radius:3px;padding:1px 3px;display:block}
+.jviz .mat input:hover,.jviz .mat input:focus{border-color:var(--rule);outline:none}
+.jviz .mat input.edited{color:var(--accent);font-weight:500}
+.jviz .hot{background:var(--accent-soft)}
+.jviz .vec span.hot{outline:1px solid var(--accent)}
+/* the entry being read: dashed, as on the SIMD page; the sum being built: dotted; the result written: solid */
+.jviz .mat span.hot,.jviz .mat input.hot{background:var(--accent-soft)}
+.jviz .mat span.rdc,.jviz .mat input.rdc,.jviz .vec span.rdc{border:1px dashed var(--read);background:color-mix(in srgb,var(--read) 22%,transparent);font-weight:600}
+.jviz .vec span.part{border:1px dotted var(--muted);color:var(--muted)}
+.jviz .vec span.wrc{border-color:transparent;outline:2px dotted var(--accent);outline-offset:-1px;color:var(--fg);font-weight:600}
+.jviz #j_calc{min-height:13.2em;margin-top:10px;font:13px/1.45 system-ui,Segoe UI,sans-serif;color:var(--muted)}
+.jviz #j_calc.off{display:none}
+/* one grid for the whole calculation: each column is as wide as its widest number, boxes hug their numbers and the
+   right edges line up; text that has not appeared yet is kept in place invisibly, so nothing moves when it appears */
+.jviz .dot{display:grid;grid-template-columns:repeat(6,auto);column-gap:7px;row-gap:3px;align-items:center;justify-items:end;margin:4px 0 6px;font:12px "Fira Mono",Consolas,monospace;width:max-content}
+.jviz .dot>span{border:1px solid transparent;border-radius:3px;padding:1px 4px;line-height:1.3;white-space:nowrap}
+.jviz .dot .t{color:var(--muted);justify-self:center;padding:1px 0}
+.jviz .dot .ghost{visibility:hidden}
+.jviz .dot .lab{grid-column:1/5;justify-self:end}
+.jviz .dot .rule{grid-column:1/7;justify-self:stretch;border-top:1px solid var(--rule);margin-top:2px;height:0}
+.jviz .dot .rdc{border:1px dashed var(--read);background:color-mix(in srgb,var(--read) 22%,transparent);font-weight:600}
+.jviz .dot .wrc{outline:2px dotted var(--accent);outline-offset:-1px;color:var(--fg);font-weight:600}
+.jviz .dot .op.fl{font-weight:800;color:var(--fg);animation:opfl .75s ease-out}
+.jviz .dot .fl:not(.op){animation:dotfl .75s ease-out}
+@keyframes opfl{0%{transform:scale(1.7)}100%{transform:scale(1)}}
+@keyframes dotfl{0%{background:color-mix(in srgb,var(--accent) 55%,transparent);transform:scale(1.35)}100%{background:transparent;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.jviz .dot .fl,.jviz .dot .op.fl{animation:none}}
+.jviz .dot .wait{opacity:.35}
+.jviz .name{font:11.5px system-ui,Segoe UI,sans-serif;color:var(--muted);text-align:center;white-space:nowrap}
+.jviz .col{display:flex;flex-direction:column;align-items:center}
+.jviz .cn{margin:0 3px;white-space:nowrap}
+#cpop{max-height:min(92vh,860px)}
+.jviz .cn:hover,.jviz .cn.active{background:var(--accent-soft)}
+.jviz #j_cmat{max-width:270px}
+.jviz .cd{min-height:1.5em;text-align:center;margin-top:-2px}
+.jviz .read{min-height:7em;margin-top:8px;font:12px/1.5 "Fira Mono",Consolas,monospace}
+.jviz .read .jn{color:var(--muted)}
+.jviz .pick{display:flex;gap:4px;margin:0 0 10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+.jviz .pick button{font:inherit;font-size:12px;background:transparent;color:var(--fg);border:1px solid var(--rule);border-radius:4px;padding:1px 8px;cursor:pointer}
+.jviz .pick button.on{background:var(--accent-soft);border-color:var(--accent)}
+.jviz .ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 26px;padding:12px 14px 14px;border-top:1px solid var(--rule)}
+.jviz .grp h3{margin:0 0 4px;font:600 11.5px system-ui,Segoe UI,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:0;padding:0}
+.jviz .ctl label{display:grid;grid-template-columns:6.6em 1fr 3.8em;align-items:center;gap:6px;font:13px system-ui,Segoe UI,sans-serif}
+.jviz .ctl output{font:11.5px "Fira Mono",Consolas,monospace;text-align:right;color:var(--muted)}
+.jviz .ctl button{font:600 12.5px system-ui,Segoe UI,sans-serif;padding:4px 10px;border-radius:6px;border:1px solid var(--rule);background:transparent;color:var(--fg);cursor:pointer}
+.jviz .ctl input[type=range]{width:100%;accent-color:var(--accent)}
+.jviz .small{font-size:12.5px;color:var(--muted)}
+.jviz .chain{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0 0;font:12px "Fira Mono",Consolas,monospace;color:var(--muted)}
+.jviz .chain span{padding:1px 6px;border:1px solid var(--rule);border-radius:3px}
+.jviz .chain span.cur{border-color:var(--accent);color:var(--fg);background:var(--accent-soft)}
+@media (max-width:760px){.jviz .jpanel{grid-template-columns:minmax(0,1fr)}.jviz .jpanel>div:first-child{overflow-x:auto;padding-bottom:4px}.jviz .pick{max-width:100%}.jviz .ctl{grid-template-columns:1fr}}
+/* same height at every step, so the page below does not move while the diagram plays */
+@media (min-width:761px){.jviz .jpanel{min-height:442px;align-content:start}}

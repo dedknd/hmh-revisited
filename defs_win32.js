@@ -1,4 +1,4 @@
-/* Hover notes for the Windows and C runtime names on the Memory and Threads pages (not source code).
+/* Hover notes for the Windows and C runtime names on the Memory, Threads and GPU pages (not source code).
    Checked against Microsoft Learn; the wording is our own. */
 (function(){
   const D = window.DEFS = window.DEFS || {};
@@ -116,4 +116,100 @@
   W("LONG", "Windows type", TYPES, `<p>A signed 32-bit integer.</p>`);
   W("WINAPI", "Windows macro", TYPES, `<p>The calling convention Windows uses for its functions (<code>__stdcall</code> on 32-bit x86; on x64 there is only one convention). A thread function given to <code>CreateThread</code> must use it.</p>`);
 
+  /* GPU page: pixel formats and OpenGL contexts on Windows (wingdi.h) */
+  const GDI = LEARN+"windows/win32/api/wingdi/";
+  W("PIXELFORMATDESCRIPTOR", "Windows structure", GDI+"ns-wingdi-pixelformatdescriptor",
+    `<p>Describes the pixels of a drawing surface: how many bits of colour, alpha, depth and stencil, and flags such as <code>PFD_SUPPORT_OPENGL</code>, <code>PFD_DRAW_TO_WINDOW</code> and <code>PFD_DOUBLEBUFFER</code>. <code>nSize</code> must be <code>sizeof(PIXELFORMATDESCRIPTOR)</code> and <code>nVersion</code> must be 1.</p>
+     <p>A program fills one in to say what it wants and passes it to <code>ChoosePixelFormat</code>; <code>DescribePixelFormat</code> fills one in to say what a format really is. For RGBA formats, the documentation says <code>cColorBits</code> counts the colour bits <i>without</i> the alpha bits. Some members, such as <code>iLayerType</code>, are no longer used.</p>`);
+  W("ChoosePixelFormat", "Windows function", GDI+"nf-wingdi-choosepixelformat",
+    sig("int ChoosePixelFormat(HDC hdc, const PIXELFORMATDESCRIPTOR *ppfd)") +
+    `<p>Finds the pixel format of a device context that best matches the request, and returns its number (counting from 1), or 0 on failure. Many members of the request are ignored when matching.</p>
+     <p>The closest match may be worse than what was asked for, so the caller has to check the result, for example with <code>DescribePixelFormat</code>.</p>`);
+  W("DescribePixelFormat", "Windows function", GDI+"nf-wingdi-describepixelformat",
+    sig("int DescribePixelFormat(HDC hdc, int iPixelFormat, UINT nBytes, LPPIXELFORMATDESCRIPTOR ppfd)") +
+    `<p>Fills in a <code>PIXELFORMATDESCRIPTOR</code> with the real properties of pixel format number <code>iPixelFormat</code>. Returns the highest format number the device context has, or 0 on failure.</p>`);
+  W("SetPixelFormat", "Windows function", GDI+"nf-wingdi-setpixelformat",
+    sig("BOOL SetPixelFormat(HDC hdc, int format, const PIXELFORMATDESCRIPTOR *ppfd)") +
+    `<p>Gives the device context, and with it the window, pixel format number <code>format</code>. It must happen before <code>wglCreateContext</code>. A window’s pixel format can be set <b>only once</b>; after that it cannot be changed. The descriptor passed in does not affect what the function does.</p>`);
+  W("wglCreateContext", "Windows function", GDI+"nf-wingdi-wglcreatecontext",
+    sig("HGLRC wglCreateContext(HDC hdc)") +
+    `<p>Creates an OpenGL <b>rendering context</b> for a device context whose pixel format is already set. A rendering context holds OpenGL’s state; it is not the same thing as the device context. Returns 0 on failure. Nothing can be drawn with it until <code>wglMakeCurrent</code> selects it.</p>`);
+  W("wglMakeCurrent", "Windows function", GDI+"nf-wingdi-wglmakecurrent",
+    sig("BOOL wglMakeCurrent(HDC hdc, HGLRC hglrc)") +
+    `<p>Makes <code>hglrc</code> the rendering context of the <b>calling thread</b>, drawing into <code>hdc</code>. Without a current context, a thread’s OpenGL calls are ignored. Each thread has at most one current context, and a context can be current in only one thread at a time, so drawing from several threads needs a context for each. With <code>hglrc</code> 0, the thread’s context stops being current.</p>`);
+
+  const PFD = GDI+"ns-wingdi-pixelformatdescriptor";
+  /* a field of a Windows structure: its own box, under the name "STRUCT.field" */
+  const F = (owner, name, url, html) => { D[owner+"."+name] = {kind:"field of "+owner, label:name, prose:true, versions:[{day:0,
+    doc: html + `<p><a class="iguide" href="${url}" target="_blank" rel="noopener">Microsoft Learn ↗</a></p>`}]}; };
+  F("PIXELFORMATDESCRIPTOR", "nSize", PFD, `<p><code>WORD</code>. The size of the structure; it should be set to <code>sizeof(PIXELFORMATDESCRIPTOR)</code>.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "nVersion", PFD, `<p><code>WORD</code>. The version of the structure; it should be set to 1.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "dwFlags", PFD, `<p><code>DWORD</code>. Bit flags for the properties of the pixel buffer, combined with <code>|</code>, for example <code>PFD_SUPPORT_OPENGL</code>, <code>PFD_DRAW_TO_WINDOW</code> and <code>PFD_DOUBLEBUFFER</code>.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "iPixelType", PFD, `<p><code>BYTE</code>. The kind of pixel data: <code>PFD_TYPE_RGBA</code> (red, green, blue and alpha) or <code>PFD_TYPE_COLORINDEX</code> (an index into a palette).</p>`);
+  F("PIXELFORMATDESCRIPTOR", "cColorBits", PFD, `<p><code>BYTE</code>. The number of colour bits in each colour buffer. For RGBA pixels, the documentation says this <b>excludes</b> the alpha bits.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "cAlphaBits", PFD, `<p><code>BYTE</code>. The number of alpha bits in each RGBA colour buffer.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "iLayerType", PFD, `<p><code>BYTE</code>. Ignored: the documentation says earlier OpenGL implementations used it and current ones do not.</p>`);
+  W("PFD_TYPE_RGBA", "Windows constant", PFD, `<p>A value for <code>iPixelType</code>: each pixel has red, green, blue and alpha, in that order. Its value is 0.</p>`);
+  W("PFD_SUPPORT_OPENGL", "Windows constant", PFD, `<p>A flag for <code>dwFlags</code> (<code>0x00000020</code>): the buffer supports OpenGL drawing.</p>`);
+  W("PFD_DRAW_TO_WINDOW", "Windows constant", PFD, `<p>A flag for <code>dwFlags</code> (<code>0x00000004</code>): the buffer can draw to a window or device surface.</p>`);
+  W("PFD_DOUBLEBUFFER", "Windows constant", PFD, `<p>A flag for <code>dwFlags</code> (<code>0x00000001</code>): the buffer is double-buffered, so drawing goes to a back buffer that <code>SwapBuffers</code> shows. In the generic (software) implementation it cannot be combined with <code>PFD_SUPPORT_GDI</code>.</p>`);
+  W("PFD_MAIN_PLANE", "Windows constant", PFD, `<p>A value for <code>iLayerType</code> meaning the main layer; Microsoft's own examples set it. The <code>PIXELFORMATDESCRIPTOR</code> page says <code>iLayerType</code> is no longer used.</p>`);
+  W("HWND", "Windows type", TYPES, `<p>A handle to a window.</p>`);
+  W("HDC", "Windows type", TYPES, `<p>A handle to a <b>device context</b> (DC): what Windows draws through for one window or device. OpenGL is attached to a window through its DC.</p>`);
+  W("HGLRC", "Windows type", GDI+"nf-wingdi-wglcreatecontext", `<p>A handle to an OpenGL <b>rendering context</b>, as returned by <code>wglCreateContext</code>. It is not the same thing as a device context (<code>HDC</code>).</p>`);
+  W("GetDC", "Windows function", LEARN+"windows/win32/api/winuser/nf-winuser-getdc",
+    sig("HDC GetDC(HWND hWnd)") +
+    `<p>Returns the device context for the client area of a window (the whole screen if <code>hWnd</code> is 0), or 0 on failure. A DC handle can be used by only one thread at a time.</p>
+     <p>A common DC must be given back with <code>ReleaseDC</code>, from the same thread; class and private DCs need not be.</p>`);
+  W("ReleaseDC", "Windows function", LEARN+"windows/win32/api/winuser/nf-winuser-releasedc",
+    sig("int ReleaseDC(HWND hWnd, HDC hDC)") +
+    `<p>Gives back a device context obtained with <code>GetDC</code>. Returns 1 if it was released, 0 if not. It must be called from the thread that called <code>GetDC</code>.</p>`);
+  W("SwapBuffers", "Windows function", GDI+"nf-wingdi-swapbuffers",
+    sig("BOOL SwapBuffers(HDC hdc)") +
+    `<p>If the window's pixel format has a back buffer, exchanges the front and back buffers, so what was drawn becomes visible. Without a back buffer it does nothing. Programs drawing to the same window from other threads should flush their drawing first.</p>`);
+  W("wglGetProcAddress", "Windows function", GDI+"nf-wingdi-wglgetprocaddress",
+    sig("PROC wglGetProcAddress(LPCSTR name)") +
+    `<p>Returns the address of an OpenGL extension function by its exact name, or 0 if there is none or <b>no rendering context is current</b>. Extension functions are not exported by the OpenGL library, so this is the way to reach them.</p>
+     <p>The addresses belong to a pixel format: a program should use the ones obtained for the rendering context it calls them with.</p>`);
+  const CPP = LEARN+"cpp/cpp/";
+  W("__declspec", "MSVC keyword", CPP+"declspec", `<p>Microsoft's syntax for attaching a Microsoft-specific storage-class attribute to a declaration, written <code>__declspec(attribute)</code>, for example <code>dllexport</code>.</p>`);
+  W("dllexport", "MSVC attribute", CPP+"dllexport-dllimport", `<p>Used as <code>__declspec(dllexport)</code>: the function, data or object is <b>exported</b>, so it is visible by name from outside the executable or DLL. A C++ function is exported under its decorated (mangled) name; one declared <code>extern "C"</code> follows the C naming rules.</p>`);
+
+  /* names inside the hover boxes of the GPU page */
+  F("PIXELFORMATDESCRIPTOR", "nSize", PFD, `<p><code>WORD</code>. The size of the structure; to be set to <code>sizeof(PIXELFORMATDESCRIPTOR)</code>.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "nVersion", PFD, `<p><code>WORD</code>. The version of the structure; to be set to 1.</p>`);
+  F("PIXELFORMATDESCRIPTOR", "cDepthBits", PFD, `<p><code>BYTE</code>. The number of bits of the depth buffer.</p>`);
+  const USER = LEARN+"windows/win32/api/winuser/", WC = USER+"ns-winuser-wndclassa";
+  W("wglDeleteContext", "Windows function", GDI+"nf-wingdi-wgldeletecontext", sig("BOOL wglDeleteContext(HGLRC context)") + `<p>Deletes an OpenGL rendering context.</p>`);
+  W("BITMAPINFO", "Windows structure", GDI+"ns-wingdi-bitmapinfo", `<p>The size and colour format of a bitmap: a <code>BITMAPINFOHEADER</code> followed by a colour table.</p>`);
+  W("WNDCLASSA", "Windows structure", WC, `<p>The attributes of a window class, to be registered with <code>RegisterClassA</code>.</p>`);
+  F("WNDCLASSA", "lpfnWndProc", WC, `<p><code>WNDPROC</code>. A pointer to the function that handles the window's messages.</p>`);
+  F("WNDCLASSA", "hInstance", WC, `<p><code>HINSTANCE</code>. The program or DLL that contains that function.</p>`);
+  F("WNDCLASSA", "lpszClassName", WC, `<p>The name of the window class.</p>`);
+  W("RegisterClassA", "Windows function", USER+"nf-winuser-registerclassa", sig("ATOM RegisterClassA(const WNDCLASSA *windowClass)") + `<p>Registers a window class, so that windows of it can be made with <code>CreateWindowExA</code>.</p>`);
+  W("CreateWindowExA", "Windows function", USER+"nf-winuser-createwindowexa", `<p>Creates a window of a registered class and returns its handle.</p>`);
+  W("CW_USEDEFAULT", "Windows constant", USER+"nf-winuser-createwindowexa", `<p>Given as a window's position or size: Windows picks a default.</p>`);
+  W("DefWindowProcA", "Windows function", USER+"nf-winuser-defwindowproca", `<p>The default handling for window messages that a program does not handle itself.</p>`);
+  W("GetModuleHandle", "Windows function", LEARN+"windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandlea", `<p>Returns the handle of a module (a program or DLL) already loaded by the process. With 0 for the name, it is the program itself.</p>`);
+  W("FLOAT", "Windows type", TYPES, `<p>A floating-point variable (<code>typedef float FLOAT</code>).</p>`);
+  W("UINT", "Windows type", TYPES, `<p>An unsigned 32-bit integer (<code>typedef unsigned int UINT</code>).</p>`);
+  W("va_list", "C type", CRT+"va-arg-va-copy-va-end-va-start", `<p>Holds the place in a list of extra arguments, for a function declared with <code>...</code>. <code>va_start</code> sets it up, <code>va_arg</code> reads the next argument, <code>va_end</code> finishes.</p>`);
+  W("va_start", "C runtime macro", CRT+"va-arg-va-copy-va-end-va-start", sig("void va_start(va_list list, last)") + `<p>Points <code>list</code> at the first extra argument. <code>last</code> is the parameter just before the <code>...</code></p>`);
+  W("va_arg", "C runtime macro", CRT+"va-arg-va-copy-va-end-va-start", sig("type va_arg(va_list list, type)") + `<p>Returns the next extra argument, read as <code>type</code>, and moves on to the one after it. The code has to know the types: nothing checks them.</p>`);
+  W("va_end", "C runtime macro", CRT+"va-arg-va-copy-va-end-va-start", sig("void va_end(va_list list)") + `<p>Ends the use of a <code>va_list</code>. It must be called before the function returns.</p>`);
+  W("__stdcall", "calling convention", LEARN+"cpp/cpp/stdcall", `<p>How a function takes its arguments and who removes them from the stack; the Windows API uses it. It matters in 32-bit programs. Compilers for x64 accept the word and ignore it.</p>`);
+  W("alignas", "C++ keyword", LEARN+"cpp/cpp/alignas-specifier", `<p>Asks the compiler to place a variable or type at an address that is a multiple of the given number. <code>alignas(16)</code> makes an array safe to read with an aligned 128-bit load.</p>`);
+  W("FALSE", "Windows constant", TYPES, `<p>0, for the Windows type <code>BOOL</code>, which is an <code>int</code>.</p>`);
+  W("TRUE", "Windows constant", TYPES, `<p>1, for the Windows type <code>BOOL</code>, which is an <code>int</code>.</p>`);
+  W("fprintf", "C runtime function", CRT+"fprintf-fprintf-l-fwprintf-fwprintf-l", sig("int fprintf(FILE *stream, const char *format, ...)") + `<p>Writes formatted text to a file stream. The format string says how each further argument is printed: <code>%u</code> an unsigned integer, <code>%f</code> a floating-point number. It returns the number of characters written. The test program writes its results to <code>stderr</code>.</p>`);
+  W("printf", "C runtime function", CRT+"printf-printf-l-wprintf-wprintf-l", sig("int printf(const char *format, ...)") + `<p><code>fprintf</code> to <code>stdout</code>: formatted text to standard output.</p>`);
+  W("stderr", "C runtime stream", CRT+"stdin-stdout-stderr", `<p>The standard error stream, a <code>FILE *</code> that every C program has. Console programs write diagnostics there, separate from <code>stdout</code>, so the two can be redirected apart.</p>`);
+  W("stdout", "C runtime stream", CRT+"stdin-stdout-stderr", `<p>The standard output stream, a <code>FILE *</code> that every C program has.</p>`);
+  W("fabsf", "C runtime function", CRT+"fabs-fabsf-fabsl", sig("float fabsf(float x)") + `<p>The absolute value.</p>`);
+  W("cosf", "C runtime function", CRT+"cos-cosf-cosl", sig("float cosf(float x)") + `<p>The cosine. The angle is in radians.</p>`);
+  W("sinf", "C runtime function", CRT+"sin-sinf-sinl", sig("float sinf(float x)") + `<p>The sine. The angle is in radians.</p>`);
+  W("roundf", "C runtime function", CRT+"round-roundf-roundl", sig("float roundf(float x)") + `<p>Rounds to the nearest whole number; halfway cases go away from zero.</p>`);
+  W("size_t", "C type", LEARN+"cpp/c-runtime-library/standard-types", `<p>The type of the result of <code>sizeof</code>: an unsigned integer, 64 bits wide in a 64-bit program.</p>`);
+  W("uintptr_t", "C type", LEARN+"cpp/c-runtime-library/standard-types", `<p>An unsigned integer wide enough to hold a pointer.</p>`);
+  [8, 16, 32, 64].forEach(n => ["", "u"].forEach(u => W(`${u}int${n}_t`, "C type", LEARN+"cpp/standard-library/cstdint", `<p>${u ? "An unsigned" : "A signed"} integer of exactly ${n} bits, from <code>stdint.h</code>.</p>`)));
 })();

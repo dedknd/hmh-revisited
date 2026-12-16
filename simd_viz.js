@@ -308,7 +308,7 @@ function vizRays(host){
   host.classList.add("viz");
   host.append(el("div","vtitle","Ray against box, four at a time (flattened to 2D)"));
   const ctl=el("div","vmodes");
-  ctl.innerHTML=`<button type="button" data-m="rays">4 rays × 1 box <small>days 431–597</small></button><button type="button" data-m="boxes">1 ray × 4 boxes <small>days 598–599</small></button><label>aim <input type="range" min="-30" max="30" step="1" value="0"></label>`;
+  ctl.innerHTML=`<button type="button" data-m="rays">4 rays × 1 box <small>days 431–597</small></button><button type="button" data-m="boxes">1 ray × 4 boxes <small>days 598–664</small></button><label>aim <input type="range" min="-30" max="30" step="1" value="0"></label>`;
   const stage=el("div","vstage"), code=el("div","vcode"), scene=el("div"), rows=el("div","vrows"), say=el("div","vsay");
   stage.append(code, scene, rows, say);
   host.append(ctl, stage);
@@ -371,6 +371,84 @@ function vizRays(host){
   aim.oninput=draw; draw();
 }
 
+/* ======== 8b. one ray, four boxes: which lane is nearest (days 599–664) ======== */
+function vizPick(host){
+  host.classList.add("viz"); host.dataset.day = 664;
+  host.append(el("div","vtitle","Picking the nearest of four hits: Mask, minpos, shuffle"));
+  const ctl=el("div","vmodes");
+  ctl.innerHTML=`<button type="button" data-m="a">one clear winner</button><button type="button" data-m="b">origin inside a box</button><button type="button" data-m="c">two hits 0.3% apart</button>`;
+  const inner=el("div");
+  host.append(ctl, inner);
+  const BIG=3.4028234663852886e38;
+  const SC={
+    a:{tMin:[2.310,0.840,1.650,0.900], tMax:[3.0,1.9,2.4,0.7]},
+    b:{tMin:[2.310,0.840,-0.400,0.900], tMax:[3.0,1.9,0.6,0.7]},
+    c:{tMin:[1.504,1.500,3.200,2.000], tMax:[2.5,2.4,4.0,1.5]}
+  };
+  const f32=new Float32Array(1), u32=new Uint32Array(f32.buffer);
+  const hi=v=>{ f32[0]=v; return u32[0]>>>16; };
+  const hx=n=>n.toString(16).toUpperCase().padStart(4,"0");
+  const fl=v=>v>=1e30?"3.4e38":v.toFixed(3);
+  const lanes=a=>a.map(x=>num(x));
+  function build(mode){
+    const {tMin,tMax}=SC[mode];
+    const mask=[0,1,2,3].map(i=>tMin[i]<tMax[i] && tMax[i]>0);
+    const tRay0=[BIG,BIG,BIG,BIG];
+    const tRay=tMin.map((t,i)=>mask[i]?t:BIG);
+    const clamp=tRay.map(t=>Math.max(t,0));
+    const h=clamp.map(hi);
+    let min=0xFFFF, idx=0; h.forEach((v,i)=>{ if(v<min){ min=v; idx=i; } });   /* lowest index wins a tie, as in the instruction */
+    const nearest=tRay.reduce((b,t,i)=>t<tRay[b]?i:b,0);
+    const winner=tRay[idx];
+    const H=header(4);
+    const rTMin={name:"tMin", cells:tMin.map(t=>num(fl(t)))}, rTMax={name:"tMax", cells:tMax.map(t=>num(fl(t)))};
+    const rMask={name:"Mask", fresh:true, cells:mask.map(m=>num(m?"FFFFFFFF":"00000000", m?"on":"off"))};
+    const rTRay0={name:"tRay", cells:tRay0.map(t=>num(fl(t)))};
+    const rTRay={name:"tRay", fresh:true, cells:tRay.map(t=>num(fl(t)))};
+    const rClamp={name:"tClampedCompare", fresh:true, cells:clamp.map(t=>num(fl(t)))};
+    const rHComp={name:"HComp", fresh:true, cells:h.map((v,i)=>num(hx(v), i===idx?"hot":""))};
+    const rMin={name:"MinTest", fresh:true, cells:[num(hx(min),"hot"), num(idx,"hot"), num(0), num(0)]};
+    const rIdx={name:"ShuffleIndex", fresh:true, cells:[num(idx,"hot")]};
+    const rShuf={name:"Shuffler", fresh:true, cells:[0,1,2,3].map(()=>num([0,1,2,3].map(k=>idx*4+k).join(" ")))};
+    const rOut={name:"tRay", fresh:true, cells:[0,1,2,3].map(()=>num(fl(winner),"hot"))};
+    const tie=h.filter(v=>v===min).length>1, wrong=idx!==nearest;
+    const steps=[
+      {code:"f32_4x Mask = (tMin < tMax) & (tMax > ZeroF32_4x()) & (tMin < tRay);", r:[["tMin","tMin"],["tMax","tMax"],["tRay","tRay"]], w:[["Mask","Mask"]],
+        say:`One ray against the four boxes of one leaf: lane <i>i</i> is box <i>i</i>. A lane is a hit when the ray enters before it leaves, leaves after the origin, and enters nearer than the best so far (<code>tRay</code> starts at the largest float). ${mask.filter(Boolean).length} of 4 lanes hit.`,
+        rows:[H,rTMin,rTMax,rTRay0,rMask]},
+      {code:"tRay = Select(tRay, Mask, tMin);", r:[["Mask","Mask"],["tMin","tMin"]], w:[["tRay","tRay"]],
+        say:"Select keeps the old <code>tRay</code> where the mask is off and takes <code>tMin</code> where it is on, the same and / andnot / or as on day 118.",
+        rows:[H,rTMin,rMask,rTRay]},
+      {code:"f32_4x tClampedCompare = Max(tRay, ZeroF32_4x());", r:[["tRay","tRay"]], w:[["tClampedCompare","tClampedCompare"]],
+        say:`A box that contains the ray’s origin has a negative <code>tMin</code>. Clamping it to zero keeps it from comparing as a huge number in the next step. Casey’s comment on this, in the code, says the clamp is the only handling of that case that turned out to be needed.${mode==="b"?" Lane 2 is such a box here.":""}`,
+        rows:[H,rTRay,rClamp]},
+      {code:"__m128i HComp = _mm_shuffle_epi8(_mm_castps_si128(tClampedCompare.P), *(__m128i *)HCompShuffler);", r:[["tClampedCompare","tClampedCompare"]], w:[["HComp","HComp"]],
+        say:`The byte list <code>{2, 3, 6, 7, 10, 11, 14, 15, …}</code> takes the upper 16 bits of each float, as hexadecimal below. For positive floats the upper half sorts in the same order as the whole number, but it keeps only the exponent and the first 7 bits of the mantissa. Elements 4–7 repeat element 0.`,
+        rows:[H,rClamp,rHComp]},
+      {code:"__m128i MinTest = _mm_minpos_epu16(HComp);", r:[["HComp","HComp"]], w:[["MinTest","MinTest"]],
+        say:`<code>_mm_minpos_epu16</code> finds the smallest of eight unsigned 16-bit elements. Of the result’s elements, 0 is that value and 1 is its position. On a tie the lowest position is returned.${tie?" Here two elements are equal, so the lower lane wins.":""}`,
+        rows:[H,rHComp,rMin]},
+      {code:"int ShuffleIndex = _mm_extract_epi16(MinTest, 1);", r:[["MinTest","MinTest",[1]]], w:[["ShuffleIndex","ShuffleIndex"]],
+        say:"Element 1 holds the position. On day 599 the code asked for element 2, which is always zero; day 607 changed it to 1.",
+        rows:[H,rMin,rIdx]},
+      {code:"Shuffler = *(__m128i *)ShuffleTable[ShuffleIndex];", r:[["ShuffleIndex","ShuffleIndex"]], w:[["Shuffler","Shuffler"]],
+        say:`Row <i>${idx}</i> of <code>ShuffleTable</code> tells every lane to read bytes ${idx*4}–${idx*4+3}, the four bytes of lane ${idx}.`,
+        rows:[H,rIdx,rShuf]},
+      {code:"tRay = PShufB(tRay, Shuffler);", r:[["tRay","tRay"],["Shuffler","Shuffler"]], w:[["tRay","tRay"]],
+        say: wrong
+          ? `All four lanes now hold lane ${idx}’s distance, ${fl(winner)}. The nearest hit was lane ${nearest}, ${fl(tRay[nearest])}: the 16-bit compare could not tell them apart. A comment in the code, which says the compare may sometimes pick the farther of two close hits, describes this.`
+          : `All four lanes now hold lane ${idx}’s distance, ${fl(winner)}, which is the nearest. The colour, the emission and the hit normal are read through the same <code>Shuffler</code>.`,
+        rows:[H,rShuf,rOut]}
+    ];
+    inner.replaceChildren();
+    inner.dataset.day=664;
+    stepper(inner, "tMin, tMax and tRay for one cell of the grid (made-up numbers; the arithmetic is the code’s)", steps);
+  }
+  const buttons=[...ctl.querySelectorAll("button")];
+  buttons.forEach(b=>b.onclick=()=>{ build(b.dataset.m); buttons.forEach(x=>x.setAttribute("aria-pressed", x===b)); });
+  buttons[0].click();
+}
+
 /* ======== 9. day 127: aligned chunks and edge clip masks (live) ======== */
 function vizClip(host){
   host.classList.add("viz"); host.dataset.day = 9999;   /* intrinsic notes are not tied to a day */
@@ -418,7 +496,7 @@ function vizClip(host){
   lo.oninput=hi.oninput=draw; draw();
 }
 
-const MAP={add:vizAdd, set:vizSet, unpack:vizUnpack, pack:vizPack, mask:vizMask, audio:vizAudio, layout:vizLayout, rays:vizRays, clip:vizClip};
+const MAP={add:vizAdd, set:vizSet, unpack:vizUnpack, pack:vizPack, mask:vizMask, audio:vizAudio, layout:vizLayout, rays:vizRays, pick:vizPick, clip:vizClip};
 window.VIZ = {stepper};   /* mem_viz.js builds its diagrams on the same stepper */
 document.querySelectorAll("[data-viz]").forEach(h=>{ if(MAP[h.dataset.viz]) MAP[h.dataset.viz](h); });
 })();

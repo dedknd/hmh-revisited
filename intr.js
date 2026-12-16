@@ -153,10 +153,16 @@
     steps:[{hot:[[0,0]], set:[0], say:"lane 0 (42) is copied into an ordinary integer register"}]});
   (function(){
     const a=[0,8,-3,10], b=[2.7,0.5,4,2.5];
+    add("_mm_floor_ps",["roundps","SSE4.1",null,null], each([["a",b]], Math.floor, "for j in 0..3:  dst[j] = floor(a[j])", (j,v,o)=>`lane ${j}: floor(${v[0]}) = ${o}`));
     add("_mm_floor_ss",["roundss","SSE4.1",null,null], {code:"dst[0] = floor(b[0])\ndst[1..3] = a[1..3]", rows:[["a",a],["b",b]], out:[Math.floor(b[0]),a[1],a[2],a[3]], outLabel:"dst",
       steps:[{hot:[[1,0]], set:[0], say:"lane 0: floor(2.7) = 2"}].concat([1,2,3].map(j=>({hot:[[0,j]], set:[j], say:`lane ${j} is copied from a`})))});
   })();
 
+  add("_mm_extract_epi32",["pextrd","SSE4.1",null,null], {code:"dst = a[ n & 3 ], as an int   // here n = 0", rows:[["a",[42,7,9,3]]], out:[42], outLabel:"int",
+    steps:[{hot:[[0,0]], set:[0], say:"lane 0 (42) is copied into an ordinary integer register"}]});
+  add("_mm_set_epi64x",[null,"SSE2"], move([["as written",["hi","lo"]]], 2, j=>[0,1-j], "dst = { lo, hi }   // two 64-bit halves; the argument written first goes into the upper one", (j,f)=>`${j?"upper":"lower"} half takes argument ${f[1]+1}`));
+  add("_mm_aesdec_si128",["aesdec","AES",null,null], {code:"t = InvShiftRows(a)\nt = InvSubBytes(t)\nt = InvMixColumns(t)\ndst = t XOR key", rows:[["a",["16 bytes of data"]],["key",["16 bytes"]]], out:["16 mixed bytes"], outLabel:"dst",
+    steps:[{hot:[[0,0]], set:[], say:"one round of AES decryption: the bytes change places"},{hot:[[0,0]], set:[], say:"each byte is replaced through a fixed table"},{hot:[[0,0]], set:[], say:"each column of four bytes is mixed"},{hot:[[0,0],[1,0]], set:[0], say:"the key is XORed in. Hash32 uses two such rounds to scramble its input, not to decrypt anything"}]});
   add("_mm_packs_epi32",["packssdw","SSE2",1,1], (function(){
     const a=[100,40000,-5,-70000], b=[32767,32768,0,123456], sat=v=>Math.max(-32768,Math.min(32767,v));
     const out=a.concat(b).map(sat);

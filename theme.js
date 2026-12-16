@@ -1,6 +1,6 @@
 /* Top bar and size control shared by the digest pages. */
 (function(){
-  const PAGES = [["index.html","Memory"],["simd.html","SIMD"],["threads.html","Threads"]];
+  const PAGES = [["index.html","Memory"],["simd.html","SIMD"],["threads.html","Threads"],["gpu.html","GPU"]];
 
   /* overall size, remembered; 100% is the normal size */
   const STEPS = [80,90,100,110,125,140,160,180,200];
@@ -35,7 +35,7 @@
 
   document.addEventListener("DOMContentLoaded", ()=>{
 
-    const here = location.pathname.split("/").pop() || "index.html";
+    const here = (location.pathname.split("/").pop() || "index.html").replace("gpu_inside.html", "gpu.html");   /* the inside page belongs to GPU */
     const now = (PAGES.find(p=>p[0]===here) || PAGES[0])[1];
     const top = document.createElement("header");
     top.className = "topbar";

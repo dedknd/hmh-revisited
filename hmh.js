@@ -1,6 +1,64 @@
 "use strict";
 /* ---------- data ---------- */
 const VIDEOS = {
+  94:{id:"GKVMOmEGVoQ", title:"Converting sRGB to Light-linear Space"},
+  607:{id:"th7U72CBj3A", title:"Finishing Debugging the Grid Raycaster"},
+  608:{id:"rVJw10RkR9c", title:"Visualizing Lighting Values"},
+  610:{id:"7w82SyDmyR8", title:"Removing Incorrect Voxel-Voxel Reflections"},
+  612:{id:"W3ml7cO96F0", title:"First Pass Optimization of Voxel Sampling"},
+  613:{id:"yLOCk-utMbE", title:"Merging the Raycaster with the Sampler"},
+  614:{id:"IxeKOAcvgK0", title:"Continuing Streamlining the Raycaster"},
+  616:{id:"rrcYMDRE9wA", title:"Tableless Grid Walk"},
+  617:{id:"1TGecaeol7g", title:"Half-resolution Spatial Grid"},
+  625:{id:"nIeqZzUPqp8", title:"Fixing the “Lighting” Bug"},
+  645:{id:"UCdJhmFhwHc", title:"Switching to Voxel Centers for Collision"},
+  651:{id:"h-ueZgo_Txk", title:"Fixing Light Feedback"},
+  652:{id:"SuvSMkf9-i8", title:"Stochastic Ray Origins"},
+  654:{id:"w4lHAdy6KaA", title:"Self-illuminating Floor Tiles"},
+  586:{id:"BoWkXfSgJdE", title:"Finishing Indirect Diffuse Sampling"},
+  587:{id:"J0Z4rdTYM0Y", title:"Optimizing the Specular to Diffuse Transform"},
+  588:{id:"S3JutszP9fg", title:"Aligning Light Voxels with the Camera"},
+  589:{id:"w-Yyg-mw1-s", title:"Aligning Sampling Spheres with the Octahedral Map"},
+  591:{id:"Rj7nCMEuhMQ", title:"Making a Stand-alone Lighting Performance Test"},
+  594:{id:"TzoW0CjmPl8", title:"Switching from Center-Radius to Min-Max"},
+  603:{id:"24VtonJ4Xj0", title:"Grid Raycaster Table Generation"},
+  606:{id:"mIE2VDut6fg", title:"Debugging Grid Raycasting with Visualizations"},
+  646:{id:"B22gfqVJo3w", title:"Removing Z from Lighting"},
+  649:{id:"kcmku4TMTek", title:"Removing Lighting Walk Tables"},
+  653:{id:"4U33fh8Lj5w", title:"Adding a Filmic Response Curve"},
+  655:{id:"pITjYkjGha4", title:"Revisiting Entity Movement"},
+  656:{id:"-GBFPHJbXFQ", title:"Sketching Out Move Queues"},
+  659:{id:"mCTZHC7u5FE", title:"Immediate-mode Level Generation"},
+  663:{id:"LR3THwlv_r4", title:"Simplifying Entity Storage, Part I"},
+  478:{id:"0d0_NitChCY", title:"Changing to Single Dispatch Per Pass (Part 2)"},
+  479:{id:"wzDx--c5uUo", title:"Large Texture Support"},
+  480:{id:"FvNWEIaz9tM", title:"Debugging Large Texture Support"},
+  546:{id:"mpRKQCi3tjw", title:"GPU MIP Mapping"},
+  547:{id:"BxHuaLnVocE", title:"Starting the Move to Light Probes"},
+  554:{id:"dl4QKPK8LMo", title:"Reducing GPU Memory Footprint"},
+  555:{id:"fduWZsh1riQ", title:"Looking for GPU Performance Issues"},
+  556:{id:"M6qE6ncZV68", title:"Optimizing Depth Peeling and Multisample Resolves"},
+  557:{id:"4RQ8fMyN4Tw", title:"Basic Dynamic Quad Output Optimizations"},
+  560:{id:"3w_JPx14aS8", title:"Querying Irradiance Directly from Voxels"},
+  561:{id:"6m3xD5Gm9DA", title:"Sampling Light Voxels with a Reflection Vector"},
+  575:{id:"Pax5jIz6m_Q", title:"Generalizing Code Reloading"},
+  577:{id:"1GqCmW_1BCw", title:"Adding Octahedral Light Atlases"},
+  578:{id:"djWM1u7ZrNk", title:"Sampling Octahedral Atlases"},
+  580:{id:"8PxkSisBp3I", title:"Investigating Octahedral Interpolation"},
+  584:{id:"gCZL4SWJYAI", title:"Enabling Infinite-Bounce Lighting"},
+  585:{id:"0WXRn82zHys", title:"Centralized Light Atlas Handling"},
+  223:{id:"btGVLs4NSOM", title:"Playing Multiple Cutscenes"},
+  335:{id:"Ed13_ISgrU8", title:"Moving Entities on Boost Squares"},
+  362:{id:"5tKiQd73rPk", title:"Matrix Multiplication and Transform Order"},
+  499:{id:"Xv3uTUvE-zw", title:"Unifying Debug and Editor Modes"},
+  6:{id:"J3y1x54vyIQ", title:"Gamepad and Keyboard Input"},
+  27:{id:"Mi98zVBb6Wk", title:"Exploration-based Architecture"},
+  49:{id:"CIe8J9ScmRo", title:"Debugging Canonical Coordinates"},
+  77:{id:"9IGZGfVvc0s", title:"Entity Ground Points"},
+  132:{id:"qyHM36RQxAI", title:"Asset Streaming"},
+  183:{id:"tdrTk9Ba3VM", title:"Platform Layer Debug Events"},
+  334:{id:"6GY-9Uia_2g", title:"Adding Boost Pads"},
+  411:{id:"opL_VChuNOw", title:"Switching to Rectangular Lighting Elements"},
   4:{id:"hNKU8Jiza2g", title:"Animating the Back Buffer"},
   12:{id:"5YhR2zAkQmo", title:"Platform-independent Sound Output"},
   57:{id:"nAFuhA8xqTk", title:"Spatially Partitioning Entities"},
@@ -91,7 +149,103 @@ const VIDEOS = {
   430:{id:"_S6xFy1Le-g", title:"Stratifying and Multithreading the Lighting"},
   435:{id:"sE4tUVaxiV0", title:"Removing the CRT from the Win32 Loader"},
   472:{id:"D3nI8x_pxpU", title:"Making a Simple Scene with the Separated Renderer"},
-  583:{id:"WzXFlKj5G2o", title:"Streamlining the New Lighting Pipeline"}
+  583:{id:"WzXFlKj5G2o", title:"Streamlining the New Lighting Pipeline"},
+  235:{id:"5Klc9RZPG7M", title:"Initializing OpenGL on Windows"},
+  236:{id:"vbnozKJM0Oo", title:"GPU Conceptual Overview"},
+  237:{id:"YIOpZ9M5pc4", title:"Displaying an Image with OpenGL"},
+  238:{id:"kBuaCqaCYwE", title:"Making OpenGL Use Our Screen Coordinates"},
+  239:{id:"jH7i0YXN9FU", title:"Rendering the Game Through OpenGL"},
+  240:{id:"s1S76SBWxcg", title:"Moving the Renderer into a Third Tier"},
+  241:{id:"1OMTFa09lHM", title:"OpenGL VSync and sRGB Extensions"},
+  242:{id:"99kIYIEzbpc", title:"OpenGL Context Escalation"},
+  244:{id:"SWtV8B3rssw", title:"Finishing Asynchronous Texture Downloads"},
+  245:{id:"SvlirEF-R-4", title:"Using wglChoosePixelFormatARB"},
+  246:{id:"ml5E9-tzEns", title:"Moving Worker Context Creation to the Main Thread"},
+  256:{id:"FRzg9eYHnTw", title:"XBox Controller Stalls and Fixing GL Blit Gamma"},
+  321:{id:"kKj3wzpVrMo", title:"Multiple OpenGL Render Targets"},
+  322:{id:"EKxPnlQ2ipI", title:"Handling Multiple Display Aspect Ratios"},
+  323:{id:"YssqJ7eDnv0", title:"Fixing Miscellaneous Bugs"},
+  358:{id:"7EiCGEgb_No", title:"Introduction to Depth Buffers"},
+  359:{id:"ykOBtVPjzq4", title:"OpenGL Projection Matrices Revisited"},
+  360:{id:"EDfb-13wgk0", title:"Moving the Perspective Divide to OpenGL"},
+  364:{id:"m8trVjY2WgI", title:"Enabling the OpenGL Depth Buffer"},
+  367:{id:"imW4sX3vVwY", title:"Enabling OpenGL Multisampling"},
+  368:{id:"37KXLsjTRBo", title:"Compiling and Linking Shaders in OpenGL"},
+  369:{id:"GtNvxxl3AK4", title:"Introduction to Vertex and Fragment Shaders"},
+  370:{id:"PGNH3SKmgEo", title:"Shader Fallback sRGB"},
+  371:{id:"Bn97Txqu9No", title:"OpenGL Vertex Arrays"},
+  372:{id:"9PkR8pdDOtw", title:"Using Strictly OpenGL Core Profile"},
+  375:{id:"RvEOtCTDWf0", title:"Adding Distance-based Fog"},
+  381:{id:"JZIQHygH2cc", title:"Two-pass Depth Peeling"},
+  382:{id:"up8hb_TrKTE", title:"Depth Peel Compositing"},
+  383:{id:"AHB5J_FPaW4", title:"Fixing Depth Peel Artifacts"},
+  385:{id:"vOre9E5hJzc", title:"Trying Multisampled Depth Peels"},
+  386:{id:"RtOLz8xU2tw", title:"Implementing a Custom Multisample Resolve"},
+  387:{id:"SJRwEVr4HSw", title:"Further Attempts at Multisampled Depth Peeling"},
+  388:{id:"qXS_GHgbNbU", title:"Successful Multisampled Depth-Peeling"},
+  389:{id:"9iivQoWdsFk", title:"Adding Simple Lighting"},
+  392:{id:"5XwOoh-k4AI", title:"Creating Lighting Textures"},
+  393:{id:"QEJKHpqlTSs", title:"Planning Lighting from Depth Peels"},
+  395:{id:"poQ4PZ_vQz0", title:"Basic Multigrid Lighting Down Iteration"},
+  399:{id:"4LEFWEbrnPc", title:"Creating a CPU-side Lighting Testbed"},
+  405:{id:"0b28L6WnqmI", title:"Crashing the Stream with a Fragment Shader"},
+  406:{id:"ozEdHE2ie8o", title:"Getting a Graphics Debugger Working"},
+  407:{id:"Lub0CXC_eWk", title:"Starting to Debug Volume Textures"},
+  408:{id:"aRQ4aSUA5Gs", title:"Finishing Debugging Volume Textures"},
+  441:{id:"-Wnx7KznmJU", title:"Never, Ever Update Your Development Tools. Ever."},
+  442:{id:"Vodii00nBrA", title:"Getting NSight Working"},
+  470:{id:"q6VHxmGoAuc", title:"Separating the Renderer Completely (Part 1)"},
+  471:{id:"RS4kudtk0Xw", title:"Separating the Renderer Completely (Part 2)"},
+  473:{id:"xzOU9RglmIg", title:"Removing Screen Coordinates from the Render Group"},
+  475:{id:"EguT5zni4J4", title:"Abstracting the Renderer Interface"},
+  476:{id:"05fgxEYTR5M", title:"Providing Convenient Camera Controls"},
+  477:{id:"xEWV5zvCiho", title:"Changing to Single Dispatch Per Pass (Part 1)"},
+  600:{id:"l05e2eBPREI", title:"Better AABB Normal Derivation"},
+  601:{id:"01utCzOSruc", title:"Sketching Out the Walk Table Generator"},
+  602:{id:"hOHIzAkMrIw", title:"Early Termination for the Grid Raytracer"},
+  604:{id:"6rEaX9UmEcc", title:"Adding a Voxel Utility Struct"},
+  605:{id:"KcUfAVOC13k", title:"Cleaning Up the Lighting Code"},
+  609:{id:"yZnBUU-pQKE", title:"Reducing Light Contributions from Inaccessible Voxels"},
+  611:{id:"MOqV_5x3qkg", title:"Examining the CPU Voxel Sampling"},
+  615:{id:"wAfhYY4GSYU", title:"Optimized Grid Step Selection"},
+  618:{id:"vwi-Tq0c64w", title:"Analyzing the Diffuse Blur"},
+  619:{id:"5EukiraaNJ0", title:"Adding Asset Tag Hashes"},
+  620:{id:"cucU4MuIVQI", title:"Asset Tag Usage Code"},
+  621:{id:"l3018wbTGxY", title:"Asset Tags in the World Generator"},
+  622:{id:"mMf380TZ9Xw", title:"Debugging Asset Tag Hashes"},
+  623:{id:"Jmqh6zkd7j0", title:"Investigating a Lighting Bug"},
+  624:{id:"aHPNZoXOe7A", title:"Turns Out It Really WAS a Feature"},
+  626:{id:"f4ioc8-lDc0", title:"Cleaning Up Traversables"},
+  627:{id:"07lWGBjnhS4", title:"Opening Doors with Tiles"},
+  628:{id:"gj0ypC0RDF8", title:"Brains and Aprons"},
+  629:{id:"i2apXO999EM", title:"Removing Entity Generators"},
+  630:{id:"CVt1TBeI4q8", title:"Adding Interesting Tile Patterns"},
+  631:{id:"kT9vWvBQA_8", title:"Revisiting Collision"},
+  632:{id:"21wpPIVg6So", title:"Experimenting with Voxelized Collision"},
+  633:{id:"8-qq8FANzhs", title:"Narrowing in on a Collision Scheme"},
+  634:{id:"XoaNOeUB6oY", title:"Final Collision Resolution Design"},
+  635:{id:"-0cd-pBC0zU", title:"Debugging Voxel Motion Stepping"},
+  636:{id:"wVqFeFJvcKg", title:"Unembedding Colliding Objects"},
+  637:{id:"HAHcu69HlK0", title:"Adding Collision Spheres"},
+  638:{id:"8R4TvbuDrK8", title:"Recording Diagram Commands"},
+  639:{id:"-3XleCNqp1s", title:"Drawing Debug Diagrams"},
+  640:{id:"PZejeRCDT-M", title:"Investigating Corner Collisions"},
+  641:{id:"76B73tx6g0g", title:"Voxel Flood Fill for Collision Search"},
+  642:{id:"qDFhSyS6kes", title:"Debugging Voxel Collision Bounds"},
+  643:{id:"HEU6qal7qD8", title:"Hunting for Collision Bugs"},
+  644:{id:"p4CO7o2D-AI", title:"Stepping Through Diagrams"},
+  647:{id:"uWCt4b4ukAA", title:"Debugging Simplified Lighting"},
+  648:{id:"hNAuQyyuUtE", title:"Rebuilding Light Tables"},
+  650:{id:"_CCjCvS88QM", title:"Debugging Light Sampling Locations"},
+  657:{id:"Ax5vU4mXJ48", title:"Implementing Move Queues"},
+  658:{id:"GxMz9U7FJ0E", title:"Handling Glove Collisions"},
+  660:{id:"pNTpHAo5Pxw", title:"Randomized Overworld Layout"},
+  661:{id:"mt4Z9RkylF0", title:"Connecting the Overworld Map"},
+  662:{id:"F1b0daEyh2M", title:"Generating Entities from Layouts"},
+  664:{id:"fUGCccR-B3c", title:"Simplifying Entity Storage Part II"},
+  665:{id:"jcEMRyqJHEg", title:"Changing How Entities are Packed and Unpacked"},
+  666:{id:"u0N9y5wVxpk", title:"Entity Packing and Unpacking"},
+  667:{id:"vikZUmIFS8M", title:"Simplified Tile Occupancy Checking"},
 };
 const parseTime = s => s.split(":").reduce((a,x)=>a*60+(+x),0);
 const fmtTime = t => { const h=Math.floor(t/3600), m=Math.floor(t%3600/60), s=t%60;
@@ -136,10 +290,39 @@ function useAttrs(x, name, day){
   if(typeof x === "string") return ` data-n="${x}"`;
   return x && versionOf(x.type, day) ? ` data-n="${x.type}" data-v="${name}"` : "";
 }
+/* defs_uses.js (window.USES), made by tools/gen_uses.pl: for a day, file and line, the entry of each name on it.
+   Its boxes join the others; a box that exists already stays as it is */
+if(window.USES) for(const k in USES.boxes){
+  if(DEFS[k]) continue;
+  const p = k.split("~"), b = USES.boxes[k];   /* ~name~day~file~line */
+  DEFS[k] = {kind: b[0], label: p[1], versions: [{day: 0, asof: +p[2], file: p[3], start: +p[4], text: b[1], glsl: !!b[2]}]};
+}
+function placeUses(day, file, lineNo){
+  const f = window.USES && USES.at[day+"~"+file], on = f && f[lineNo], count = {};
+  return !on ? null : name => {
+    if(!Object.prototype.hasOwnProperty.call(on, name)) return 0;
+    const k = count[name] || 0; count[name] = k + 1;
+    const i = Array.isArray(on[name]) ? on[name][k] : on[name], key = i ? USES.keys[i-1] : 0;
+    return key && key[0] === "=" ? {type: key.slice(1)} : key;   /* "=T": a variable of struct type T */
+  };
+}
+const SWIZZLE = /^(?:[xyzw]{1,4}|[rgba]{1,4}|[stpq]{1,4})$/;
 function symAttrs(name, ctx){
-  const use = ctx.use ? ctx.use(name) : undefined;
   if(name === ctx.skip) return "";
-  if(use !== undefined) return useAttrs(use, name, ctx.day);
+  /* defs_uses.js: what the name means at exactly this place in the source (shader code, and code inside boxes) */
+  const at = ctx.at ? ctx.at(name) : 0;
+  if(ctx.raw && at) return useAttrs(at, name, ctx.day);
+  if(ctx.raw){   /* shader source (GLSL): its own variables, components after a dot, GLSL words; never C names */
+    const own = ctx.glsl && Object.prototype.hasOwnProperty.call(ctx.glsl, name) ? ctx.glsl[name] : null;
+    if(own) return ` data-n="${own}"`;
+    if(ctx.afterDot) return SWIZZLE.test(name) ? ` data-n="GLSL.swizzle" data-v="${name}"` : "";
+    return DEFS["GLSL."+name] ? ` data-n="GLSL.${name}"` : "";
+  }
+  const use = ctx.use ? ctx.use(name) : undefined;
+  const known = use !== undefined ? useAttrs(use, name, ctx.day) : "";
+  if(known) return known;
+  if(at) return useAttrs(at, name, ctx.day);
+  if(use !== undefined) return "";
   if(DEFS[name] && versionOf(name, ctx.day)) return ` data-n="${name}"`;
   const n = ctx.names && Object.prototype.hasOwnProperty.call(ctx.names, name) ? ctx.names[name] : null;   /* defs_names.js */
   if(n) return useAttrs(n, name, ctx.day);
@@ -149,18 +332,29 @@ function symAttrs(name, ctx){
 }
 function hl(line, ctx){
   ctx.use = lineUses(ctx.lines, line);
-  const re = /(\/\/.*$|\/\*.*?\*\/)|("(?:[^"\\]|\\.)*")|(^\s*#\s*\w+)|(\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?f?\b)|([A-Za-z_]\w*)(?=\s*\()|([A-Za-z_]\w*)/g;
+  const re = /(\/\/.*$|\/\*.*?(?:\*\/|$))|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)'|\bR"\w*\(.*$)|(^\s*#\s*\w+)|(\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d*)?(?:[eE][-+]?\d+)?[uUlLfF]*(?![\w.]))|([A-Za-z_]\w*)(?=\s*\()|([A-Za-z_]\w*)/g;
   let out = "", last = 0, m;
+  if(ctx.comment){   /* a comment that began on an earlier line */
+    const e = line.indexOf("*/"), n = e < 0 ? line.length : e+2;
+    out = `<span class="c">${esc(line.slice(0, n))}</span>`; last = re.lastIndex = n;
+    if(e < 0) return out;
+    ctx.comment = false;
+  }
   while((m = re.exec(line))){
     out += esc(line.slice(last, m.index)); last = re.lastIndex;
-    if(m[1]) out += `<span class="c">${esc(m[1])}</span>`;
+    if(m[1]){ out += `<span class="c">${esc(m[1])}</span>`; ctx.comment = /^\/\*/.test(m[1]) && !/^\/\*[^]*\*\/$/.test(m[1]); }
     else if(m[2]) out += `<span class="s">${esc(m[2])}</span>`;
-    else if(m[3]) out += `<span class="p">${esc(m[3])}</span>`;
+    else if(m[3]){
+      const dir = m[3].replace(/\s+/g, ""), lead = m[3].match(/^\s*/)[0];
+      if(ctx.raw && DEFS["GLSL."+dir]) out += `${esc(lead)}<span class="p sym" data-n="GLSL.${dir}">${esc(m[3].slice(lead.length))}</span>`;
+      else out += `<span class="p">${esc(m[3])}</span>`;
+    }
     else if(m[4]) out += `<span class="n">${esc(m[4])}</span>`;
     else {
       const name = m[5] || m[6];
       if(KW.has(name)) out += `<span class="k">${name}</span>`;
       else {
+        ctx.afterDot = line[m.index-1] === ".";
         const a = symAttrs(name, ctx);
         const base = m[5] ? "f" : TY.has(name) ? "t" : "";
         if(a) out += `<span class="${base} sym"${a}>${name}</span>`;
@@ -175,24 +369,51 @@ function parseRanges(spec){
   spec.split(",").forEach(p=>{ const [a,b]=p.split("-").map(Number); for(let i=a;i<=(b||a);i++) set.add(i); });
   return set;
 }
-function codeBody(text, start, day, marks, skip, names){
+/* a GLSL declaration: "uniform mat4x4 Transform;", "smooth out vec2 FragUV;", "vec4 InVertex = ..." */
+const GLSL_DECL = /^\s*((?:(?:uniform|in|out|smooth|flat|noperspective|centroid|const)\s+)*)(?:float|int|uint|bool|f32|s32|u32|[biu]?vec[234]|v[234]|mat[234](?:x[234])?|m[234]x[234]|sampler\w+)\s+([A-Za-z_]\w*)\s*(?:[=;\[]|$)/;
+function codeBody(text, start, day, marks, skip, names, opt){
+  opt = opt || {};
   let lines = text.split("\n");
   const ind = Math.min(...lines.filter(l=>l.trim()).map(l=>l.match(/^ */)[0].length));
   if(ind>0 && isFinite(ind)) lines = lines.map(l=>l.slice(Math.min(ind, l.match(/^ */)[0].length)));
   /* an excerpt with per-use entries needs no other source for its variables */
   const own = names && names["@lines"];
   const ctx = {day, skip: skip||"", lines: names, vars: own ? {} : varTypes(lines, day), names: own ? null : (window.NAMES && NAMES["*"])};
-  return lines.map((l,i)=>`<span class="ln${marks && marks.has(i+1)?" hl":""}"><i>${start+i}</i>${hl(l, ctx)||" "}</span>`).join("");
+  /* text inside a C++ raw string is shader source (GLSL), not C. Each raw string is one shader;
+     a variable declared in it opens a box with its declaring line */
+  let rawEnd = null, scope = null;
+  const raw = lines.map(l=>{
+    const inRaw = rawEnd !== null || !!opt.glsl;
+    if(rawEnd !== null && l.includes(rawEnd)) rawEnd = null;
+    else if(rawEnd === null && !opt.glsl){ const m = l.match(/R"(\w*)\(/); if(m && !l.includes(")"+m[1]+'"', m.index)) rawEnd = ")"+m[1]+'"'; }
+    return inRaw;
+  });
+  const scopes = raw.map((r,i)=>{
+    if(!r){ scope = null; return null; }
+    if(!scope) scope = {};
+    const d = !opt.glsl && lines[i].replace(/\/\/.*$/, "").match(GLSL_DECL);
+    if(d){
+      const q = d[1], key = `~glsl~${opt.file||""}~${day}~${start+i}~${d[2]}`;
+      if(!DEFS[key]) DEFS[key] = {kind: /uniform/.test(q) ? "uniform" : /\bin\b/.test(q) ? "shader input" : /\bout\b/.test(q) ? "shader output" : "shader variable",
+        label: d[2], versions:[{day:0, asof:day, file:opt.file||"", start:start+i, text:lines[i].trim(), glsl:true}]};
+      scope[d[2]] = key;
+    }
+    return scope;
+  });
+  return lines.map((l,i)=>{
+    ctx.raw = raw[i]; ctx.glsl = scopes[i]; ctx.at = opt.file ? placeUses(day, opt.file, start+i) : null;
+    return `<span class="ln${marks && marks.has(i+1)?" hl":""}"><i>${start+i}</i>${hl(l, ctx)||" "}</span>`;
+  }).join("");
 }
 function renderInto(el, id, hlSpec){
   const sn = window.SNIPPETS[id]; if(!sn){ el.innerHTML=""; return; }
   el.dataset.day = sn.day;
   el.innerHTML = `<div class="chead"><span><b>${sn.file}</b></span><span>day ${sn.day} · line ${sn.start}</span></div>` +
-                 `<code class="cbody">${codeBody(sn.text, sn.start, sn.day, parseRanges(hlSpec), null, window.NAMES && NAMES[id])}</code>`;
+                 `<code class="cbody">${codeBody(sn.text, sn.start, sn.day, parseRanges(hlSpec), null, window.NAMES && NAMES[id], {file: sn.file, glsl: sn.glsl})}</code>`;
 }
 function defHtml(name, v, varName, day){
   if(v.doc){ /* hand-written note (intrinsics): not source code, so no file or day */
-    const s = varName ? `<b>${varName}</b> : <b>${name}</b>` : `<b>${name}</b>`;
+    const lab = DEFS[name].label || name, s = varName ? `<b>${varName}</b> : <b>${lab}</b>` : `<b>${lab}</b>`;
     const I = window.INTR;
     /* names written as code in the note open their own box, as of the day of the place the note was opened from */
     const doc = (I && I.has(name) ? v.doc.replace(/<table>.*?<\/table>/, "") : v.doc).replace(/<code>([^<]*)<\/code>/g, (m,c)=>
@@ -202,17 +423,21 @@ function defHtml(name, v, varName, day){
   const kind = DEFS[name].kind;
   if(v.parts){ /* several definitions share the name: show each with its own place */
     return `<div class="chead"><span><b>${name}</b><em>${kind}</em></span><span>${v.parts.length} definitions${v.parts.every(p=>/^#(if|elif) COMPILER_\w+$|^#else \(of #if COMPILER_\w+\)$/.test(p.cond||"")) ? ", one per compiler" : ""} · as of day ${v.day}</span></div>` +
-      v.parts.map(p=>`<div class="dpart">${p.file}:${p.start}${p.cond ? ` · <code>${esc(p.cond)}</code>` : ""}</div><code class="cbody">${codeBody(p.text, p.start, v.day, null, name)}</code>`).join("");
+      v.parts.map(p=>`<div class="dpart">${p.file}:${p.start}${p.cond ? ` · <code>${esc(p.cond)}</code>` : ""}</div><code class="cbody">${codeBody(p.text, p.start, v.day, null, name, null, {file: p.file})}</code>`).join("");
   }
   const shown = DEFS[name].label || name;
-  const subject = varName ? `<b>${varName}</b> : <b>${name}</b>` : `<b>${shown}</b>`;
+  const subject = varName ? `<b>${varName}</b> : <b>${shown}</b>` : `<b>${shown}</b>`;
   return `<div class="chead"><span>${subject}<em>${kind}</em></span><span>${v.file}:${v.start} · as of day ${v.asof || v.day}</span></div>` +
-         `<code class="cbody">${codeBody(v.text, v.start, v.asof || v.day, null, shown)}</code>`;
+         `<code class="cbody">${codeBody(v.text, v.start, v.asof || v.day, null, shown, null, {file: v.file, glsl: v.glsl})}</code>`;
 }
 document.querySelectorAll("pre.code[data-snip]").forEach(el=>renderInto(el, el.dataset.snip, el.dataset.hl));
 /* intrinsic and Windows names written as code in the running text get the same hover box as inside code blocks */
 document.querySelectorAll("#article code").forEach(c=>{
   if(c.closest("pre, .viz") || c.children.length) return;
+  if(/[\/.]/.test(c.textContent) && DEFS[c.textContent]){   /* a file name with its own box, such as gl/gl.h */
+    c.innerHTML = `<span class="sym" data-n="${esc(c.textContent)}">${esc(c.textContent)}</span>`;
+    c.classList.add("symhost"); c.dataset.day = 9999; return;
+  }
   const use = lineUses(window.NAMES && NAMES.text, c.textContent);
   const html = esc(c.textContent).replace(/(?<![A-Za-z0-9_])([A-Za-z_]\w*)(?![A-Za-z0-9_])/g, (m,n)=> {
     const u = use(n);
@@ -407,6 +632,9 @@ function drawWire(){
   rafId = requestAnimationFrame(drawWire);
 }
 function showVideo(el){
+  /* hovered first, then pressed: the press focuses the tag and then clicks it, and each of those calls this again;
+     the card is already open on this moment, so leave the running video alone */
+  if(activeEl===el && vcard.classList.contains("show")) return;
   hideCode(true);
   const day=+el.dataset.day, v=VIDEOS[day]; if(!v) return;
   const t=parseTime(el.dataset.t);
@@ -483,6 +711,7 @@ function showCode(el){
 /* a curve from the term to the box, like the other boxes have; none if the box covers the term */
 function drawCodeWire(){
   if(!cActive || !cpop.classList.contains("show")) return;
+  if(!cActive.isConnected){ hideCode(true); return; }   /* a diagram has replaced the term: nothing left to point at */
   if(!cPath){ cPath=document.createElementNS("http://www.w3.org/2000/svg","path"); wire2.appendChild(cPath); }
   const a=cActive.getBoundingClientRect(), c=cpop.getBoundingClientRect();
   const midX=x=>Math.min(Math.max(x, c.left+30), c.right-30);
@@ -730,3 +959,6 @@ document.querySelectorAll(".vref, .cref").forEach(el=>el.addEventListener("mouse
     if(/^H[1-6]$/.test(t.tagName)) t.append(back); else t.prepend(back);
   });
 })();
+
+/* Credit line inside every diagram that shows the game's art. Without the art files stand-ins are drawn, which need none. */
+window.artCredit=(host,what)=>{ if(!window.HERO_ART) return; const p=document.createElement("div"); p.className="vcredit"; p.textContent=what+" from Handmade Hero: © Molly Rocket, Inc."; host.append(p); };

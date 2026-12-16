@@ -22,7 +22,7 @@ const wrap = (html, day, names) => {
       return DEFS[x.type] ? `<span class="sym" data-n="${x.type}" data-v="${n}">${n}</span>` : m; }) + rest;
   });
 };
-function stepper(host, title, steps, day=599){
+function stepper(host, title, steps, day=664){
   const names = {...(window.NAMES && NAMES["*"]), ...(window.NAMES && NAMES["viz-"+host.dataset.viz])};
   const uses = window.NAMES && NAMES["viz-"+host.dataset.viz];   /* per use, for the code lines */
   host._wrap = html => wrap(html, day, {...names, "@lines": uses && uses["@lines"]});
@@ -157,7 +157,7 @@ function vizGrow(host){
   stepper(host, "An arena made of a chain of blocks", steps);
 }
 
-/* ======== 4. the asset allocator of days 160 - 497 ======== */
+/* ======== 4. the asset allocator of days 160 - 497 (gone in the day 498 snapshot) ======== */
 function vizHeap(host){
   const SIZE=100;
   let blocks=[{at:0,n:SIZE,who:null}];
@@ -220,8 +220,8 @@ function vizRun(host){
   seg(st.total,"game_state",14); snap("GameState = Memory->GameState = BootstrapPushStruct(game_state, TotalArena);", "The game's whole state is itself pushed onto an arena. It lives until the program exits. Nothing ever frees it.");
   seg(st.mode,"title screen",8); snap("PlayTitleScreen(GameState); // pushes onto ModeArena", "Whatever the title screen needs goes on the mode arena.");
   st.mode=[]; snap("Clear(&GameState->ModeArena); // SetGameMode", "Starting the game changes mode. One call discards everything the title screen allocated.");
-  seg(st.mode,"world mode",7); seg(st.mode,"particles",8); seg(st.mode,"lighting",7); seg(st.mode,"world",12,"perm");
-  snap("WorldMode->World = CreateWorld(WorldChunkDimInMeters, &GameState->ModeArena);", "The new mode pushes all its own data: its struct, the particle cache, the lighting data, the world.");
+  seg(st.mode,"world mode",7); seg(st.mode,"particles",8); seg(st.mode,"world",12,"perm");
+  snap("WorldMode->World = CreateWorld(WorldChunkDimInMeters, &GameState->ModeArena, InitialSeed);", "The new mode pushes all its own data: its struct, the particle cache, the world.");
   seg(st.frame,"sim region",18,"temp"); snap("temporary_memory SimMemory = BeginTemporaryMemory(TempArena);", "Each frame the entities near the camera are unpacked into a simulation region. It is scratch data, on the frame arena.");
   st.frame=[]; snap("EndTemporaryMemory(WorldSim->SimMemory);", "The frame's simulation is packed back into the world, and the region is dropped.");
   seg(st.frame,"mixer channels",10,"temp"); snap("temporary_memory MixerMemory = BeginTemporaryMemory(TempArena);", "The sound mixer needs two buffers for as long as it runs.");
@@ -236,7 +236,7 @@ function vizRun(host){
 /* the calls in the API tables get the same boxes as names in code */
 document.querySelectorAll("table.api td:first-child code").forEach(c=>{
   const plain = c.textContent.replace(/&/g, "&amp;").replace(/</g, "&lt;");   /* start again from the bare text */
-  c.innerHTML = wrap(">"+plain+"<", 599, {...(window.NAMES && NAMES["*"]), "@lines": window.NAMES && NAMES.text["@lines"]}).slice(1,-1); c.classList.add("symhost"); c.dataset.day = 599;
+  c.innerHTML = wrap(">"+plain+"<", 664, {...(window.NAMES && NAMES["*"]), "@lines": window.NAMES && NAMES.text["@lines"]}).slice(1,-1); c.classList.add("symhost"); c.dataset.day = 664;
 });
 
 const MAP={arena:vizArena, freelist:vizFreeList, grow:vizGrow, heap:vizHeap, ring:vizRing, run:vizRun};

@@ -75,3 +75,13 @@ html.hmn .sizer output{min-width:4.2em;text-align:center;font-size:13px}
 @media (min-width:2400px){
   html.hmn article{margin-left:max(0px, calc((100% - var(--colw) * var(--z) - 1100px) / 2))}
 }
+
+/* phones: let the menu and the video controls wrap, and scroll a wide table by itself instead of the whole page */
+@media (max-width:700px){
+  html.hmn .bar1 nav{flex-wrap:wrap;gap:8px 18px}
+  html.hmn article{padding:20px 16px}
+  html.hmn .qctl{grid-template-columns:auto minmax(0,1fr)}
+  html.hmn .qctl output{grid-row:3;grid-column:1/-1;min-width:0}
+  html.hmn table.tl{display:block;overflow-x:auto}
+  html.hmn p code, html.hmn li code, html.hmn .cref{white-space:normal;overflow-wrap:anywhere}
+}

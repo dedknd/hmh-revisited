@@ -93,14 +93,14 @@ function vizTicket(host){
       return {t:label, cls};
     })}
   ];
-  stepper(host, "Ticket mutex: a deli counter for a small piece of code  (the day 599 code)", [
+  stepper(host, "Ticket mutex: a deli counter for a small piece of code  (the day 664 code)", [
     {code:"struct ticket_mutex { u64 volatile Ticket; u64 volatile Serving; };", say:"Two counters, both starting at 0. <b>Ticket</b> is the next number to hand out. <b>Serving</b> is the number allowed in.", rows:state(0,0,[],["idle","idle","idle"])},
     {code:"u64 Ticket = AtomicAddU64(&Mutex->Ticket, 1);   // A", say:"Thread A takes a ticket with one atomic add. <code>AtomicAddU64</code> returns the value <i>before</i> the add, so A gets <b>0</b> and the counter becomes 1.", rows:state(1,0,[0],["check","idle","idle"])},
     {code:"while(Ticket != Mutex->Serving) {_mm_pause();}   // A", say:"A compares its ticket with Serving. Both are 0, so the loop ends at once and A is inside.", rows:state(1,0,[0],["in","idle","idle"])},
     {code:"u64 Ticket = AtomicAddU64(&Mutex->Ticket, 1);   // B, then C", say:"B and C arrive while A is inside, at almost the same moment. The atomic add guarantees they get <b>different</b> numbers, 1 and 2. Both spin in the loop, because Serving is still 0.", rows:state(3,0,[0,1,2],["in","wait","wait"])},
     {code:"AtomicAddU64(&Mutex->Serving, 1);   // A leaves", say:"A finishes and raises Serving to 1. Only B’s ticket matches, so B goes in; C keeps spinning.", rows:state(3,1,[0,1,2],["done","in","wait"])},
     {code:"AtomicAddU64(&Mutex->Serving, 1);   // B leaves", say:"Serving becomes 2 and C goes in. Threads enter in the order they took tickets: <b>first come, first served</b>, which a lock that just retries setting a flag does not guarantee. The cost: a waiting thread keeps its core busy.", rows:state(3,2,[0,1,2],["done","done","in"])}
-  ], 599);
+  ], 664);
 }
 
 /* ======== 3. false sharing ======== */
@@ -109,24 +109,24 @@ function vizCache(host){
   const H=header(["Works[0]  (one thread)","Works[1]  (another thread)"]);
   const line=(a,b,cls)=>({name:"cache line", cells:[slot(a,cls),slot(b,cls)]});
   stepper(host, "Why lighting_work was padded to 64 bytes  (day 431)", [
-    {code:"struct lighting_work { lighting_solution *Solution; u32 FirstSamplePointIndex, OnePastLastSamplePointIndex;\n                       u32x TotalCastsInitiated, TotalPartitionsTested, …; };   // under 64 bytes", say:"Day 431 moves the counters from the shared <code>lighting_solution</code> into each work item, “to avoid bouncing cache lines around” (8:05). Now no two threads write the same variable. But each item is smaller than 64 bytes, so neighbouring items can share one <b>cache line</b>, and the processor moves memory between cores one whole line at a time.", rows:[H, line("counters","counters","hot"), {name:"line is held by", cells:[slot("—","off"),slot("—","off")]}]},
-    {code:"++Work->TotalCastsInitiated;   // the thread working on Works[0]", say:"One core writes a counter in its item. To write, it must hold the whole line.", rows:[H, line("counters","counters","hot"), {name:"line is held by", cells:[slot("core running Works[0]","on"),slot("","off")]}]},
-    {code:"++Work->TotalCastsInitiated;   // the thread working on Works[1]", say:"Another core writes a <i>different</i> variable in the neighbouring item. It is in the same line, so the line has to move to that core first, and back again on the next write. The threads never touch each other’s data and still fight over it. This is <b>false sharing</b>.", rows:[H, line("counters","counters","hot"), {name:"line is held by", cells:[slot("","off"),slot("core running Works[1]","on")]}]},
-    {code:"Solution->Works = PushArray(Arena, Solution->MaxWorkCount, lighting_work, Align(64, true));", say:"Casey aligns the work array to 64 bytes (16:52, 24:15), but the tests are still slow (31:21). The start of the array is aligned; the items after it are not, because each is smaller than 64 bytes.", rows:[H, line("counters","counters","hot"), {name:"line is held by", cells:[slot("moves back and forth","hot"),slot("moves back and forth","hot")]}]},
-    {code:"Assert(((memory_index)Work & 63) == 0);   // 32:22, fires at 33:17\nu8 BigPad[32];                            // 34:01: lighting_work is now 64 bytes", say:"He asserts that every item starts on a 64-byte boundary, and the assertion fires. Padding the struct to 64 bytes gives each item a line of its own, and the game runs at full speed again (34:40). The compile-time size check <code>CTAssert(sizeof(lighting_work) == 64)</code> in the day 599 code was added later, on day 593.", rows:[H, {name:"cache line", cells:[slot("Works[0] + pad","on"),slot("Works[1] + pad","on")]}, {name:"line is held by", cells:[slot("core running Works[0]","on"),slot("core running Works[1]","on")]}]}
+    {code:"struct lighting_work { lighting_solution *Solution; u32 FirstSamplePointIndex, OnePastLastSamplePointIndex;\n                       u32x TotalCastsInitiated, TotalPartitionsTested, …; };   // under 64 bytes", say:"Day 431 moves the counters from the shared <code>lighting_solution</code> into each work item, “to avoid bouncing cache lines around” (8:05). Now no two threads write the same variable. But each item is smaller than 64 bytes, so neighbouring items can share one <b>cache line</b>, and the processor moves memory between cores one whole line at a time.", rows:[H, line("counters","counters","hot"), {name:"held by", cells:[slot("—","off"),slot("—","off")]}]},
+    {code:"++Work->TotalCastsInitiated;   // the thread working on Works[0]", say:"One core writes a counter in its item. To write, it must hold the whole line.", rows:[H, line("counters","counters","hot"), {name:"held by", cells:[slot("core running Works[0]","on"),slot("","off")]}]},
+    {code:"++Work->TotalCastsInitiated;   // the thread working on Works[1]", say:"Another core writes a <i>different</i> variable in the neighbouring item. It is in the same line, so the line has to move to that core first, and back again on the next write. The threads never touch each other’s data and still fight over it. This is <b>false sharing</b>.", rows:[H, line("counters","counters","hot"), {name:"held by", cells:[slot("","off"),slot("core running Works[1]","on")]}]},
+    {code:"Solution->Works = PushArray(Arena, Solution->MaxWorkCount, lighting_work, Align(64, true));", say:"Casey aligns the work array to 64 bytes (16:52, 24:15), but the tests are still slow (31:21). The start of the array is aligned; the items after it are not, because each is smaller than 64 bytes.", rows:[H, line("counters","counters","hot"), {name:"held by", cells:[slot("moves back and forth","hot"),slot("moves back and forth","hot")]}]},
+    {code:"Assert(((memory_index)Work & 63) == 0);   // 32:22, fires at 33:17\nu8 BigPad[32];                            // 34:01: lighting_work is now 64 bytes", say:"He asserts that every item starts on a 64-byte boundary, and the assertion fires. Padding the struct to 64 bytes gives each item a line of its own, and the game runs at full speed again (34:40). The compile-time size check <code>CTAssert(sizeof(lighting_work) == 64)</code> in the day 664 code was added later, on day 593.", rows:[H, {name:"cache line", cells:[slot("Works[0] + pad","on"),slot("Works[1] + pad","on")]}, {name:"held by", cells:[slot("core running Works[0]","on"),slot("core running Works[1]","on")]}]}
   ], 431);
 }
 
 /* ======== 4. the work queue, live ========
-   A step model of the day 599 code: Win32AddEntry, Win32DoNextWorkQueueEntry, Win32CompleteAllWork,
+   A step model of the day 664 code: Win32AddEntry, Win32DoNextWorkQueueEntry, Win32CompleteAllWork,
    ThreadProc and the semaphore made by Win32MakeQueue (initial count 0, maximum = thread count). */
 function vizQueue(host){
-  host.classList.add("viz"); host.dataset.day = 599;
+  host.classList.add("viz"); host.dataset.day = 664;
   host.append(el("div","vtitle","The work queue: a ring of jobs, a semaphore, and a few threads"));
   const ctl=el("div","vmodes");
   ctl.innerHTML=`<button type="button" data-a="add">Add 5 jobs</button><button type="button" data-a="back">‹ Back</button><button type="button" data-a="tick">Step</button><button type="button" data-a="play">▶ Play</button><label>worker threads <input type="range" min="1" max="6" step="1" value="3"> <b class="wn">3</b></label><button type="button" data-a="reset">Reset</button>`;
   const stage=el("div","vstage"), rows=el("div","vrows"), say=el("div","vsay");
-  stage.append(el("div","vcode",ids(esc("add (main thread only): fill entry, ++CompletionGoal, move write index, release semaphore\ntake (any thread): compare-exchange on the read index, copy the entry out, run it, ++CompletionCount"), 599, strict)), rows, say);
+  stage.append(el("div","vcode",ids(esc("add (main thread only): fill entry, ++CompletionGoal, move write index, release semaphore\ntake (any thread): compare-exchange on the read index, copy the entry out, run it, ++CompletionCount"), 664, strict)), rows, say);
   host.append(ctl, stage);
   const SLOTS=8, BATCH=5;
   let S, timer=null, nextId=1, seed=7;
@@ -222,8 +222,8 @@ function vizQueue(host){
     const m=S.main;
     const mrow={name:"main thread", cells:[ m.st==="run" ? run(m) : m.st==="look" ? {t:"in CompleteAllWork, taking work", cls:"on"} : {t:"game code", cls:"off"} ]};
     const wrows=S.workers.map(a=>({name:"thread "+a.i, cells:[ a.st==="run" ? run(a) : a.st==="look" ? {t:"awake, looking for work", cls:"on"} : {t:"asleep in WaitForSingleObjectEx", cls:"off"} ]}));
-    rows.replaceChildren(...[hdr,ptr,ring,ctr,mrow,...wrows].map(r=>rowEl(r, 599)));
-    say.innerHTML=codeTags(S.msg, 599);
+    rows.replaceChildren(...[hdr,ptr,ring,ctr,mrow,...wrows].map(r=>rowEl(r, 664)));
+    say.innerHTML=codeTags(S.msg, 664);
   }
   ctl.addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b || b.disabled) return;
@@ -238,6 +238,39 @@ function vizQueue(host){
   reset();
 }
 
-const MAP={race:vizRace, ticket:vizTicket, cache:vizCache, queue:vizQueue};
+/* ======== 5. the MXCSR register as SetDefaultFPBehavior changes it (day 607) ======== */
+function vizMxcsr(host){
+  host.classList.add("viz"); host.dataset.day = 664;
+  host.append(el("div","vtitle","The floating-point control register, bit by bit (SetDefaultFPBehavior, day 607)"));
+  const ctl=el("div","vmodes");
+  ctl.innerHTML=`<button type="button" data-m="before">value at reset</button><button type="button" data-m="after">after SetDefaultFPBehavior</button>`;
+  const stage=el("div","vstage"), code=el("div","vcode"), rows=el("div","vrows"), say=el("div","vsay");
+  stage.append(code, rows, say); host.append(ctl, stage);
+  /* names from the compiler headers (xmmintrin.h, pmmintrin.h): bit number, short name, what the header calls it */
+  const BITS=[[15,"FTZ","flush to zero"],[14,"RC","rounding"],[13,"RC","rounding"],[12,"PM","mask: inexact"],[11,"UM","mask: underflow"],[10,"OM","mask: overflow"],[9,"ZM","mask: divide by zero"],[8,"DM","mask: denormal"],[7,"IM","mask: invalid"],[6,"DAZ","denormals are zero"],[5,"PE","flag: inexact"],[4,"UE","flag: underflow"],[3,"OE","flag: overflow"],[2,"ZE","flag: divide by zero"],[1,"DE","flag: denormal"],[0,"IE","flag: invalid"]];
+  /* the same defines as in the code */
+  const D={FLUSH_TO_ZERO_BIT:1<<15, PRECISION_MASK:1<<12, UNDERFLOW_MASK:1<<11, OVERFLOW_MASK:1<<10, DBZ_MASK:1<<9, DENORMAL_OP_MASK:1<<8, INVALID_OP_MASK:1<<7, DENORMALS_ARE_ZERO:1<<6};
+  const mask=Object.values(D).reduce((a,b)=>a|b,0), old=0x1F80;
+  let mode="before";
+  function draw(){
+    const val=mode==="before" ? old : ((old & ~mask) | mask);
+    rows.replaceChildren(
+      rowEl({name:"bit", cells:BITS.map(b=>({t:String(b[0]), cls:"head"}))}),
+      rowEl({name:"name", cells:BITS.map(b=>({t:b[1], cls:"head"}))}),
+      rowEl({name:"MXCSR", fresh:true, cells:BITS.map(b=>{ const on=(val>>b[0])&1, set=(mask>>b[0])&1; return {t:String(on), cls: set ? (on?"on hot":"off") : (on?"on":"")}; })}),
+      rowEl({name:"set by code", cells:BITS.map(b=>({t:(mask>>b[0])&1?"▲":"·", cls:(mask>>b[0])&1?"hot":"empty"}))})
+    );
+    rows.querySelectorAll(".vrow:nth-child(2) .lane, .vrow:nth-child(3) .lane").forEach((d,k)=>{ d.title=BITS[k%16][1]+": "+BITS[k%16][2]; });
+    code.innerHTML=codeLine("unsigned int OldControlBits = _mm_getcsr();\nunsigned int NewControlBits = (OldControlBits & ~FPControlMask) | DesiredBits;\n_mm_setcsr(NewControlBits);", 664);
+    say.innerHTML = mode==="before"
+      ? `A processor starts with <code>${old.toString(16).toUpperCase()}</code> in this register: the six exception masks set (bits 7 to 12) and everything else zero. The marked bits are the ones <code>SetDefaultFPBehavior</code> will set.`
+      : `<code>FPControlMask</code> has eight bits: flush to zero (15), the six exception masks (12 to 7) and denormals are zero (6). <code>DesiredBits</code> is the same value, so all eight are set. The register now holds <code>${val.toString(16).toUpperCase()}</code>. The rounding bits (13, 14) are commented out in the code and keep their value.`;
+    [...ctl.querySelectorAll("button")].forEach(b=>b.setAttribute("aria-pressed", b.dataset.m===mode));
+  }
+  ctl.querySelectorAll("button").forEach(b=>b.onclick=()=>{ mode=b.dataset.m; draw(); });
+  draw();
+}
+
+const MAP={race:vizRace, ticket:vizTicket, cache:vizCache, queue:vizQueue, mxcsr:vizMxcsr};
 document.querySelectorAll("[data-viz]").forEach(h=>MAP[h.dataset.viz](h));
 })();

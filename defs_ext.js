@@ -22,8 +22,19 @@
   I("_mm_mullo_epi32", "<p>Multiply four 32-bit integers and keep the low 32 bits of each product (SSE4.1). SSE2 has no single instruction for this.</p>");
   I("_mm_rsqrt_ps", "<p>A fast <b>approximate</b> 1 / √x in every lane, good to about 12 bits.</p>");
   I("_mm_cvtsi128_si32", "<p>Copy lane 0 of an integer register into an ordinary <code>int</code>. The name reads “convert si128 to si32”, but nothing is converted: the low 32 bits are copied as they are.</p>");
+  I("_mm_add_epi32", "<p>Add four 32-bit integers, lane by lane (SSE2).</p>");
+  I("_mm_shuffle_ps", "<p>Build a register from two lanes of <code>a</code> (result lanes 0 and 1) and two lanes of <code>b</code> (result lanes 2 and 3), each chosen by number (SSE).</p>");
+  I("_mm_getcsr", "<p>Read the SSE control and status register, MXCSR, into an ordinary integer. Each thread has its own.</p>");
+  I("_mm_setcsr", "<p>Write the SSE control and status register, MXCSR: the rounding mode, which exceptions are masked, and the flush-to-zero and denormals-are-zero bits. It changes only the thread that runs it.</p>");
+  I("_mm_floor_ps", "<p>Round all four lanes down to whole numbers (SSE4.1).</p>");
+  I("_mm_extract_epi32", "<p>Copy one 32-bit lane, chosen by number, out of a register into an ordinary integer (SSE4.1).</p>");
+  I("_mm_set_epi64x", "<p>Build a register from two 64-bit integers. The argument written first goes into the <b>upper</b> half (SSE2).</p>");
+  I("_mm_aesdec_si128", "<p>One round of AES decryption on 16 bytes: move the bytes around, replace each through a table, mix the columns, XOR in the key. It belongs to the AES instruction set, which a processor reports separately from SSE. Here it only serves to scramble the bits for a hash.</p>");
   I("_mm_floor_ss", "<p>Round lane 0 of <code>b</code> down to a whole number; lanes 1–3 come from <code>a</code> (SSE4.1).</p>");
   I("_mm_sfence", "<p>Store fence: every store before it becomes visible to other cores before any store after it. Needed after non-temporal stores, which skip the normal ordering.</p>");
+  I("_mm_set_ss", "<p>Put one float into lane 0 and set the other three lanes to zero.</p>");
+  I("_mm_sqrt_ss", "<p>Square root of lane 0 only. The other three lanes are copied from the input.</p>");
+  I("_mm_cvtss_si32", "<p>Convert the float in lane 0 to a 32-bit integer, rounded by the current rounding mode.</p>");
   I("_mm_pause", "<p>A hint to the CPU that this is a spin-wait loop. It saves power and leaves more of the core to the other hardware thread.</p>");
   I("_mm256_and_ps", "<p>AVX: bitwise AND across eight float lanes.</p>");
   I("_mm256_or_ps", "<p>AVX: bitwise OR across eight float lanes.</p>");
@@ -64,4 +75,8 @@
   P("AllocateMemory", "<p>Field of the platform API: asks the operating system layer for a memory block.</p>");
   P("DeallocateMemory", "<p>Field of the platform API: returns a memory block.</p>");
   P("ReadDataFromFile", "<p>Field of the platform API: reads a range of bytes from an open file.</p>");
+
+  /* a compiler flag, not a definition in the source: build.bat sets it */
+window.DEFS["HANDMADE_INTERNAL"] = {kind:"compiler flag", versions:[{day:0, doc:"<p>Not defined in the game's source. <code>build.bat</code> passes it to the compiler as <code>-DHANDMADE_INTERNAL=1</code> or <code>=0</code>. A note at the top of <code>handmade_platform.h</code> gives the meaning: 0 builds for public release, 1 builds for the developer only.</p><p>The build script switches it back and forth during the series. In the day 599 <code>build.bat</code> it is 0, from day 595 on.</p>"}]};
+window.DEFS["Win32LoadRenderer"] = {kind:"function", versions:[{day:599, file:"win32_handmade_opengl.cpp", start:425, text:"WIN32_LOAD_RENDERER_ENTRY()\n{\n    platform_renderer *Result = (platform_renderer *)Win32InitOpenGL(WindowDC, Limits);\n    \n    return(Result);\n}", parts:[{file:"win32_handmade_renderer.h", start:9, text:"#define WIN32_LOAD_RENDERER(name) platform_renderer *name(HDC WindowDC, platform_renderer_limits *Limits)\ntypedef WIN32_LOAD_RENDERER(win32_load_renderer);\n#define WIN32_LOAD_RENDERER_ENTRY() WIN32_LOAD_RENDERER(Win32LoadRenderer)"},{file:"win32_handmade_opengl.cpp", start:425, text:"WIN32_LOAD_RENDERER_ENTRY()\n{\n    platform_renderer *Result = (platform_renderer *)Win32InitOpenGL(WindowDC, Limits);\n    \n    return(Result);\n}"}]}]};
 })();
