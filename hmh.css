@@ -100,8 +100,8 @@ pre.code{width:max-content;min-width:100%;max-width:calc(100vw - 48px);position:
 .dpop.pinned{border-color:var(--accent)}
 .dpop .chead{position:sticky;top:0;z-index:1}
 .chead em{font-style:normal;color:var(--accent);margin-left:8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-#wire2{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:70;overflow:visible}
-#wire2 path{fill:none;stroke:var(--wire);stroke-width:1.5;stroke-linecap:round;opacity:.85}
+#wire2,.wlayer{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:70;overflow:visible}
+#wire2 path,.wlayer path{fill:none;stroke:var(--wire);stroke-width:1.5;stroke-linecap:round;opacity:.85}
 
 /* video card */
 #vcard{position:fixed;z-index:40;width:440px;background:#000;border-radius:12px;box-shadow:var(--shadow);

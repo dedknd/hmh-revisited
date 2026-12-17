@@ -701,7 +701,7 @@ function showCode(el){
 function drawCodeWire(){
   if(!cActive || !cpop.classList.contains("show")) return;
   if(!cActive.isConnected){ hideCode(true); return; }   /* a diagram has replaced the term: nothing left to point at */
-  if(!cPath){ cPath=document.createElementNS("http://www.w3.org/2000/svg","path"); wire2.appendChild(cPath); }
+  if(!cPath) cPath=wireLayer(44);                      /* just below the code box (45) */
   const a=cActive.getBoundingClientRect(), c=cpop.getBoundingClientRect();
   const midX=x=>Math.min(Math.max(x, c.left+30), c.right-30);
   let p="", x1, y1, x2, y2, k;
@@ -731,6 +731,13 @@ document.querySelectorAll(".cref[data-snip]").forEach(el=>{
 
 /* ---------- definition popups (levels 1, 2, ...) with connector lines ---------- */
 const wire2 = document.getElementById("wire2");
+/* every connecting line has its own layer, just below the box it leads to: a later box covers the earlier lines,
+   and a box's own line ends at its edge instead of crossing its text. It still lies over the box it starts from. */
+function wireLayer(z){
+  const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg"), p=document.createElementNS(ns,"path");
+  svg.setAttribute("class","wlayer"); svg.style.zIndex=z; svg.appendChild(p); document.body.appendChild(svg); return p;
+}
+const dropWire = p => { if(p && p.parentNode) p.parentNode.remove(); };
 const dstack = [];            // dstack[level-1] = {el, owner, path, side}
 let wireRaf2 = 0, hov = null, openT = null, pruneT = null;
 let pinLevel = 0, pinHeldCode = false;   /* boxes 1..pinLevel were clicked and stay open */
@@ -739,7 +746,7 @@ const levelOf = c => c.classList.contains("dpop") ? +c.dataset.level : 0;
 
 function closeDefs(fromLevel){
   while(dstack.length >= fromLevel){
-    const d = dstack.pop(); d.el.remove(); d.path.remove(); d.owner.classList.remove("symactive");
+    const d = dstack.pop(); d.el.remove(); dropWire(d.path); d.owner.classList.remove("symactive");
   }
   setPin(Math.min(pinLevel, dstack.length));
   if(!dstack.length) cancelAnimationFrame(wireRaf2);
@@ -813,11 +820,11 @@ function openDef(sym){
   const name = sym.dataset.n, v = versionOf(name, +cont.dataset.day); if(!v) return;
   const el = document.createElement("div");
   const day = v.doc ? +cont.dataset.day : (v.asof || v.day);   /* a note has no day of its own */
-  el.className = "dpop"; el.dataset.level = level; el.dataset.day = day; el.style.zIndex = 46 + level;
+  el.className = "dpop"; el.dataset.level = level; el.dataset.day = day; el.style.zIndex = 46 + 2*level;   /* two apart: its line goes in between */
   el.innerHTML = defHtml(name, v, sym.dataset.v, day);
   document.body.appendChild(el);
   if(window.INTR) INTR.mount(el);
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); wire2.appendChild(path);
+  const path = wireLayer(45 + 2*level);
   sym.classList.add("symactive");
   const d = {el, owner: sym, path, side: "right"}; dstack.push(d);
   placeDef(d);
@@ -879,7 +886,7 @@ let qEl=null, qBox=null, qPath=null, qOpenT=null, qCloseT=null, qRaf=0, qPinned=
 function hideQ(){
   qPinned=false;
   clearTimeout(qOpenT); clearTimeout(qCloseT); cancelAnimationFrame(qRaf);
-  if(qBox){ qBox.remove(); qPath.remove(); qBox=qPath=qEl=null; }
+  if(qBox){ qBox.remove(); dropWire(qPath); qBox=qPath=qEl=null; }
 }
 function drawQ(){
   if(!qBox) return;
@@ -897,7 +904,7 @@ function showQ(a){
   hideQ(); hideVideo(true); hideCode(true);
   qEl=a; qBox=src.cloneNode(true); qBox.removeAttribute("id"); qBox.removeAttribute("hidden"); qBox.classList.add("qpop");
   document.body.appendChild(qBox);
-  qPath=document.createElementNS("http://www.w3.org/2000/svg","path"); wire2.appendChild(qPath);
+  qPath=wireLayer(46);                                  /* just below the box (47) */
   placeQ();
   qBox.addEventListener("mouseenter",()=>clearTimeout(qCloseT));
   qBox.addEventListener("mouseleave",closeQSoon);
