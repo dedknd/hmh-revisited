@@ -6,6 +6,7 @@
   const STEPS = [80,90,100,110,125,140,160,180,200];
   let size = +localStorage.getItem("size") || 100;
   const root = document.documentElement;
+  root.style.setProperty("--z", size/100);   /* before the first paint, so a saved size does not jump */
 
   /* column = the widest code block on the page, never narrower than 58rem */
   function fit(){
@@ -23,9 +24,9 @@
     fit();
     dispatchEvent(new Event("resize"));        /* open hover boxes reposition themselves */
   }
-  function sizer(){
-    const s = document.createElement("span"); s.className = "sizer";
-    s.innerHTML = `<button type="button" aria-label="Smaller">A−</button><output></output><button type="button" aria-label="Larger">A+</button>`;
+  function sizer(s){
+    if(!s){ s = document.createElement("span"); s.className = "sizer";
+      s.innerHTML = `<button type="button" aria-label="Smaller">A−</button><output></output><button type="button" aria-label="Larger">A+</button>`; }
     const [less, more] = s.querySelectorAll("button"), out = s.querySelector("output");
     const step = d => { const i = STEPS.indexOf(size); setSize(STEPS[Math.max(0, Math.min(STEPS.length-1, (i<0?2:i)+d))], out); };
     less.addEventListener("click", ()=>step(-1));
@@ -34,7 +35,16 @@
   }
 
   document.addEventListener("DOMContentLoaded", ()=>{
-
+    /* the five pages carry the bar in their HTML, so it is there from the first paint; only the size buttons are wired here */
+    const have = document.querySelector("header.topbar");
+    if(have){
+      const [, out] = sizer(have.querySelector(".sizer"));
+      setSize(size, out);
+      addEventListener("load", ()=>document.fonts.ready.then(fit));
+      document.fonts.addEventListener("loadingdone", fit);
+      return;
+    }
+    /* pages without it (the prototypes) still get it built here */
     const here = (location.pathname.split("/").pop() || "index.html").replace("gpu_inside.html", "gpu.html");   /* the inside page belongs to GPU */
     const now = (PAGES.find(p=>p[0]===here) || PAGES[0])[1];
     const top = document.createElement("header");
