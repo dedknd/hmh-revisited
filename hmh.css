@@ -22,7 +22,9 @@ body{margin:0;background:var(--bg);color:var(--fg);
   -webkit-font-smoothing:antialiased}
 .mono,code,pre{font-family:"Cascadia Code","Cascadia Mono",Consolas,"SF Mono",Menlo,monospace}
 
-#banner{position:sticky;top:0;z-index:50;background:var(--accent-soft);color:var(--fg);
+/* the holder takes no room: the banner lies over the page, so nothing moves when it goes on the first press */
+.bannerwrap{position:sticky;top:0;z-index:50;height:0}
+#banner{position:relative;background:var(--accent-soft);color:var(--fg);
   font:14px/1.3 system-ui,Segoe UI,sans-serif;padding:8px 20px;text-align:center;
   border-bottom:1px solid var(--rule);transition:opacity .25s, height .25s}
 #banner.off{display:none}

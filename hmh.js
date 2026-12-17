@@ -875,8 +875,9 @@ addEventListener("resize",()=>{ /* open boxes follow the window */
   qOut.textContent=qLabel(); });
 
 /* ---------- community question popup: hover a Qn tag, box joined by a curve ---------- */
-let qEl=null, qBox=null, qPath=null, qOpenT=null, qCloseT=null, qRaf=0;
+let qEl=null, qBox=null, qPath=null, qOpenT=null, qCloseT=null, qRaf=0, qPinned=false;
 function hideQ(){
+  qPinned=false;
   clearTimeout(qOpenT); clearTimeout(qCloseT); cancelAnimationFrame(qRaf);
   if(qBox){ qBox.remove(); qPath.remove(); qBox=qPath=qEl=null; }
 }
@@ -912,14 +913,26 @@ function placeQ(){
   }
   qBox.style.left=left+"px"; qBox.style.top=top+"px";
 }
-function closeQSoon(){ clearTimeout(qOpenT); clearTimeout(qCloseT); qCloseT=setTimeout(hideQ,300); }
+function closeQSoon(){ if(qPinned) return; clearTimeout(qOpenT); clearTimeout(qCloseT); qCloseT=setTimeout(hideQ,300); }
 document.querySelectorAll("a.fn, .qref").forEach(a=>{
   a.addEventListener("mouseenter",()=>{ clearTimeout(qCloseT); qOpenT=setTimeout(()=>showQ(a),90); });
   a.addEventListener("mouseleave",closeQSoon);
   a.addEventListener("focus",()=>showQ(a)); a.addEventListener("blur",closeQSoon);
-  a.addEventListener("click",hideQ);                     /* click still jumps to the list */
 });
-addEventListener("scroll",hideQ,{passive:true});
+/* Q marks are links: a click closes the preview and jumps to the list */
+document.querySelectorAll("a.fn").forEach(a=>a.addEventListener("click",hideQ));
+/* "large language model" is not a link: a click or tap keeps its box open, like the dotted terms;
+   clicking it again, clicking elsewhere or Escape closes it */
+document.querySelectorAll(".qref").forEach(a=>a.addEventListener("click",e=>{
+  e.preventDefault();
+  if(qPinned && qEl===a){ hideQ(); return; }
+  clearTimeout(qOpenT); clearTimeout(qCloseT);
+  showQ(a); qPinned = (qEl===a);
+}));
+document.addEventListener("click",e=>{
+  if(qPinned && e.target.closest && !e.target.closest(".qpop, .qref")) hideQ();
+}, true);
+addEventListener("scroll",()=>{ if(!qPinned) hideQ(); },{passive:true});
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") hideQ(); });
 document.querySelectorAll(".vref, .cref").forEach(el=>el.addEventListener("mouseenter",hideQ));
 
