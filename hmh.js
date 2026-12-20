@@ -809,6 +809,8 @@ function placeDef(d){
   d.el.style.left = left + "px"; d.el.style.top = top + "px"; d.side = side;
 }
 function drawWires(){
+  const gone = dstack.findIndex(d=>!d.owner.isConnected || (d.owner.checkVisibility && !d.owner.checkVisibility()));   /* the name it belongs to left the page or was hidden (code swapped out): close it */
+  if(gone >= 0) closeDefs(gone + 1);
   for(const d of dstack){
     const r = d.owner.getBoundingClientRect(), c = d.el.getBoundingClientRect();
     let p, x1, y1, x2, y2, k;

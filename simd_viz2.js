@@ -595,7 +595,7 @@ real32 Blendedr = InvTexelA*Destr + Texelr;`, "lines 655, 661, 667 and 668; red 
      "Take the square root to get back to sRGB, scale to 0–255, add 0.5 to round, and pack the four channels into one 32-bit pixel. "+ref("16:26","From the captions: Linear space, blend, repack")]
   ];
   /* groups = the stages of the code window; [label, desktop columns, narrow placement] */
-  const G = [["U and V","1/2","1/2",2],["Edge test","2/3","2/3",2],["Fetch texels, unpack channels","3/4","3/4",2],["Arithmetic","4/8",null,2],["Arithmetic","",  "4/5",2],["Arithmetic","","1/4",4],["Pack and store","8/9","4/5",4]];
+  const G = [["U and V","1/2","1/2",2],["Edge test","2/3","2/3",2],["Fetch/<wbr>Unpack","3/4","3/4",2],["Arithmetic","4/8",null,2],["Arithmetic","",  "4/5",2],["Arithmetic","","1/4",4],["Pack/<wbr>Store","8/9","4/5",4]];
   const boxes = S.map(([lab],k)=>`<button type="button" class="sb${k===2?" loop":""}" data-k="${k}" style="--dc:${k+1};--nc:${k%4+1};--nr:${k<4?1:3}"><span class="sn">${k+1}</span>${lab}${k===2?'<small>stays a loop</small>':""}</button>`).join("");
   const brackets = G.map(([lab,dc,nc,nr])=>`<div class="mg${dc?"":" nw"}${nc?"":" dw"}" style="${dc?`--dcol:${dc};`:""}${nc?`--ncol:${nc};--nrow:${nr};`:""}">${lab}</div>`).join("");
   host.innerHTML = `<div class="vtitle">One pixel, eight steps (day 114)</div>
