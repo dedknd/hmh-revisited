@@ -32,8 +32,8 @@ s.z{color:var(--muted);opacity:.55}
 .vbar button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .vbar button:disabled{opacity:.4;cursor:default}
 .vpos{margin-left:auto;color:var(--muted)}
-.vsliders{display:flex;gap:24px;padding:10px 14px 0}
-.vsliders input{accent-color:var(--accent);vertical-align:middle;width:170px}
+.vsliders{display:flex;flex-wrap:wrap;gap:8px 24px;padding:10px 14px 0}
+.vsliders input{accent-color:var(--accent);vertical-align:middle;width:min(170px,100%)}
 .rscene{display:block;width:100%;height:auto;max-height:230px;margin-bottom:8px;border:1px solid var(--rule);border-radius:8px}
 .rscene text{font:700 13px system-ui,Segoe UI,sans-serif}
 .vmodes{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 14px 0}

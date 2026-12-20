@@ -420,7 +420,7 @@ function vizPick(host){
         say:"Select keeps the old <code>tRay</code> where the mask is off and takes <code>tMin</code> where it is on, the same and / andnot / or as on day 118.",
         rows:[H,rTMin,rMask,rTRay]},
       {code:"f32_4x tClampedCompare = Max(tRay, ZeroF32_4x());", r:[["tRay","tRay"]], w:[["tClampedCompare","tClampedCompare"]],
-        say:`A box that contains the ray’s origin has a negative <code>tMin</code>. Clamping it to zero keeps it from comparing as a huge number in the next step. Casey’s comment on this, in the code, says the clamp is the only handling of that case that turned out to be needed.${mode==="b"?" Lane 2 is such a box here.":""}`,
+        say:`A box that contains the ray’s origin has a negative <code>tMin</code>. Clamping it to zero keeps it from comparing as a huge number in the next step. Casey’s comment on this, in the code, says that case does not seem to need any handling beyond the clamp.${mode==="b"?" Lane 2 is such a box here.":""}`,
         rows:[H,rTRay,rClamp]},
       {code:"__m128i HComp = _mm_shuffle_epi8(_mm_castps_si128(tClampedCompare.P), *(__m128i *)HCompShuffler);", r:[["tClampedCompare","tClampedCompare"]], w:[["HComp","HComp"]],
         say:`The byte list <code>{2, 3, 6, 7, 10, 11, 14, 15, …}</code> takes the upper 16 bits of each float, as hexadecimal below. For positive floats the upper half sorts in the same order as the whole number, but it keeps only the exponent and the first 7 bits of the mantissa. Elements 4–7 repeat element 0.`,

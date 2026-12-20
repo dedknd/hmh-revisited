@@ -132,6 +132,14 @@ const VIDEOS = {
   125:{id:"ZAZV_PGlQ0s", title:"Abstracting the Work Queue"},
   126:{id:"0jfDwujUY4Y", title:"Circular FIFO Work Queue"},
   127:{id:"blcNbU70I9o", title:"Aligning Rendering Memory"},
+  320:{id:"kvSbiHrFKNk", title:"Inverting a 2x2 Matrix by Hand"},
+  379:{id:"Y2fxi_lFwE0", title:"Debug Overlay Cleanup and Render Group Performance Investigation"},
+  404:{id:"xNS8M-vHUp8", title:"Voxel-Indexed Lighting Samples"},
+  461:{id:"k6K7smNtM8A", title:"Checking for File Date Changes"},
+  494:{id:"0Dpi3fIWiBo", title:"Preparing Entity Pieces for Alignment Points"},
+  535:{id:"Ba8W1dpqaRU", title:"Minor Art Update, Reenabling Particles, Glove Fixes"},
+  582:{id:"YyEvNfCgkJ0", title:"Converting Specular Maps to Diffuse"},
+  593:{id:"uoVm_59w03o", title:"Debugging Lighting Validation"},
   130:{id:"odlnqAsclFo", title:"Seamless Bilinear Tiling"},
   133:{id:"u0LjxqHmvkk", title:"Preliminary Asset Structuring"},
   159:{id:"ZrAoRHSTzMY", title:"Cleaning Up the Loaded Asset Infrastructure"},
@@ -669,7 +677,7 @@ function hideVideo(force){
 { const x = document.createElement("button"); x.type = "button"; x.className = "vclose"; x.textContent = "×";
   x.title = "Close video"; x.setAttribute("aria-label", "Close video");
   x.addEventListener("click", ()=>hideVideo(true)); document.getElementById("vhead").append(x); }
-document.querySelectorAll(".vref").forEach(el=>{
+window.wireVrefs = root => root.querySelectorAll(".vref").forEach(el=>{
   const day=+el.dataset.day, v=VIDEOS[day];
   if(v) el.href = `https://www.youtube.com/watch?v=${v.id}&t=${parseTime(el.dataset.t)}s`;
   el.addEventListener("mouseenter",()=>{ clearTimeout(showTimer); showTimer=setTimeout(()=>showVideo(el), 90); });
@@ -677,6 +685,7 @@ document.querySelectorAll(".vref").forEach(el=>{
   el.addEventListener("focus",()=>showVideo(el)); el.addEventListener("blur",()=>hideVideo(false));
   el.addEventListener("click",e=>{ e.preventDefault(); soundOK=true; document.getElementById("banner").classList.add("off"); pinned=true; showVideo(el); });
 });
+window.wireVrefs(document);
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ hideVideo(true); hideCode(true); } });
 document.addEventListener("pointerdown",e=>{
   if(!soundOK){ soundOK=true; document.getElementById("banner").classList.add("off");
