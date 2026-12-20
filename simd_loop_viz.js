@@ -41,8 +41,8 @@ css.textContent = `
 .flow.days .dchip[aria-pressed="true"]{border:1px solid var(--accent);outline-color:var(--accent);font-weight:700}
 .flow.days .dstat{font:11px ui-monospace,Consolas,monospace;color:var(--muted);padding:10px 14px 6px;display:flex;justify-content:space-between;gap:10px}
 .flow.days .dwrap{position:relative;overflow:hidden}
-.flow.days .dmorph{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none;border-top:1px solid var(--rule);font:var(--dfs,12.5px)/1.45 ui-monospace,Cascadia Code,Consolas,monospace}
-.flow.days .dmorph span{position:absolute;left:0;top:0;white-space:pre;border-radius:3px;will-change:transform}
+.flow.days .dmorph{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none;will-change:transform;border-top:1px solid var(--rule);font:var(--dfs,12.5px)/1.45 ui-monospace,Cascadia Code,Consolas,monospace}
+.flow.days .dmorph span{position:absolute;left:0;top:0;white-space:pre;border-radius:3px}
 .flow.days .dmorph .bar{position:absolute;left:0;top:0;width:3px;box-shadow:inset 3px 0 0 var(--accent)}
 .flow.days .dview.dprobe{position:absolute;left:0;top:0;width:100%;visibility:hidden;pointer-events:none}
 .flow.days .dwrap.moving .dmorph{display:block}
@@ -64,7 +64,7 @@ document.head.append(css);
 
 host.classList.add("viz","flow","static","days"); host.dataset.day = 114;
 host.innerHTML = `<div class="vtitle">The same loop, day by day</div>
-  <div class="vbar"><button type="button" class="primary">▶ Play</button></div>
+  <div class="vbar"><button type="button" class="primary">▶ Play</button><button type="button">↺ Reset</button></div>
   <div class="lhint" style="font-size:11px;color:var(--muted);padding:12px 14px 0">Press Play, or drag the slider through the days. Click a stage, or one of its lines, to light it; click again to show everything.</div>
   <div class="dslide"><input type="range" min="0" max="${DAYS.length-1}" step="0.001" value="0" aria-label="Day"><div class="dticks">${DAYS.map(d=>`<button type="button">Day ${d}</button>`).join("")}</div></div>
   <div class="dchips">${STAGES.map((s,k)=>`<button type="button" class="dchip" aria-pressed="false">${NUM[k]} ${s}<small></small></button>`).join("")}</div>
@@ -264,8 +264,10 @@ function frame(p){
     let x, y, o;
     if(kind==="move"){ x = from.x+(to.x-from.x)*go; y = from.y+(to.y-from.y)*go; o = from.o+(to.o-from.o)*go; }
     else if(kind==="out"){ x = from.x; y = from.y; o = from.o*out; }
-    else { x = to.x; y = to.y + 6*(1-come); o = to.o*come; if(!e.classList.contains("num")) e.style.backgroundColor = `color-mix(in srgb, var(--accent) ${Math.round(45*glow*to.o)}%, transparent)`; }
-    e.style.transform = `translate(${x}px,${y}px)`; e.style.opacity = o;
+    else { x = to.x; y = to.y + 6*(1-come); o = to.o*come; if(!e.classList.contains("num")){ const g = Math.round(45*glow*to.o); if(e._g!==g){ e._g = g; e.style.backgroundColor = `color-mix(in srgb, var(--accent) ${g}%, transparent)`; } } }
+    const tr = `translate(${x}px,${y}px)`;   /* write only what changed: most words sit still for part of the change */
+    if(e._tr!==tr){ e._tr = tr; e.style.transform = tr; }
+    if(e._o!==o){ e._o = o; e.style.opacity = o; }
   });
   scene.bars.forEach(({e,from,to})=>{
     const f = from || to, t = to || from;
@@ -307,7 +309,7 @@ function pick(k){
   if(stage!==null) toStage();
 }
 /* Play walks the days on its own, once; the slider and the day labels take over */
-const play = host.querySelector(".vbar button");
+const play = host.querySelector(".vbar button"), reset = host.querySelectorAll(".vbar button")[1];
 let playing = 0;
 const stop = ()=>{ playing++; cancelAnimationFrame(anim); play.textContent = "▶ Play"; playingNow = false; };
 let playingNow = false;
@@ -321,6 +323,10 @@ play.onclick = async ()=>{
   }
   if(my===playing) stop();
 };
+reset.onclick = ()=>{   /* back to how the window opens: day 114, the first stage lit and in view */
+  stop(); settle(); cancelAnimationFrame(tween);
+  stage = 0; scrolls = {}; show(0); paint(false); view.scrollTop = scrollFor(0); view.scrollLeft = 0;
+};
 range.oninput = ()=>{ const v = +range.value; stop(); show(v); };
 range.onchange = ()=>glide(Math.round(+range.value), 600);
 ticks.forEach((t,i)=>t.onclick = ()=>{ stop(); glide(i); });
@@ -333,8 +339,15 @@ body.onclick = ev=>{
   stage = (s<0 || s===stage) ? null : s; fit(); paint(stage!==null); if(stage!==null) toStage();
 };
 let wide = 0;
-new ResizeObserver(()=>{ if(wrap.clientWidth===wide) return; wide = wrap.clientWidth; measured = {}; scrolls = {}; settle(); reserveText(); fit(); if(stage!==null) toStage(); }).observe(wrap);
+new ResizeObserver(()=>{ if(wrap.clientWidth===wide) return; wide = wrap.clientWidth; measured = {}; scrolls = {}; settle(); premeasure(); reserveText(); fit(); if(stage!==null) toStage(); }).observe(wrap);
 addEventListener("resize", ()=>{ settle(); fit(); if(stage!==null) toStage(); });
-if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ measured = {}; });
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ measured = {}; premeasure(); });
+/* measure the days ahead of time, one per idle moment, so the first drag does not wait for it */
+function premeasure(){
+  const idle = window.requestIdleCallback || (f=>setTimeout(f, 200));
+  const next = ()=>{ const d = DAYS.findIndex((_,i)=>!measured[i]); if(d<0 || wrap.classList.contains("moving")) return; measure(d); idle(next); };
+  idle(next);
+}
+new IntersectionObserver((es, ob)=>{ if(es.some(e=>e.isIntersecting)){ ob.disconnect(); premeasure(); } }, {rootMargin:"600px"}).observe(host);
 render(); paint(false);
 })();
