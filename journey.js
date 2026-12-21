@@ -10,9 +10,10 @@ HOST.innerHTML=`  <div class="vtitle">One corner of the hero, from model space t
     <div class="vbar" id="j_stagebar"></div>
     <input class="scrub" id="j_scrub" type="range" min="0" max="5" step="0.001" value="0" aria-label="journey position">
     <div class="ticks"><span>model</span><span>world</span><span>camera</span><span>clip → cube</span><span>window</span><span>screen</span></div>
+    <div class="jpath" id="j_path"></div>
   </div>
   <div class="jpanel" id="j_side">
-    <div><div class="pick" id="j_pick"><span>follow corner:</span></div><div class="eq" id="j_eq"></div><div id="j_calc"></div><div class="chain" id="j_chain"></div></div>
+    <div><div class="pick" id="j_pick"><span>follow corner:</span></div><div class="eq" id="j_eq"></div><div class="jent" id="j_ent"></div><div id="j_calc"></div></div>
     <div><div class="jh" id="j_sh"></div><p class="why" id="j_sw"></p><div class="read" id="j_rd"></div></div>
   </div>
   <div class="ctl" id="j_ctl"></div>
@@ -44,7 +45,10 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 /* ================= scene parameters ================= */
 const P0={myaw:0,mscale:1,mx:.4,my:2.4,pitch:50,cyaw:0,dist:5.5,focal:1.5,n:1.5,f:14,ortho:false,zb:false};
 const P=Object.assign({},P0);
-const OV={M1:null,C:null,F:null}, EDS={M1:new Set(),C:new Set(),F:new Set()};               // matrices typed over by hand
+const OV={M1:null,C:null,F:null,V:null}, EDS={M1:new Set(),C:new Set(),F:new Set(),V:new Set()};   // matrices changed by hand
+/* run fn with the matrices as they are without the reader's changes */
+const withCode=fn=>{const s={...OV};OV.M1=OV.C=OV.F=OV.V=null;try{return fn();}finally{Object.assign(OV,s);}};
+const edited=()=>!!(OV.M1||OV.C||OV.F||OV.V);
 const ASPECT=16/9, WINW=1280, WINH=720, PX=1/80, DZ=4, TARGET=[0,3,0], KS=.19;   // KS: size of the orthographic view, chosen for the picture
 const sat=x=>Math.min(1,Math.max(0,x));
 let HERO={w:.8,h:1.8};                           // card size in metres, set when the art is loaded
@@ -70,7 +74,7 @@ function Fm(){
   if(P.ortho){const k=c*KS,d=2/(n-f),e=(n+f)/(n-f);return [k,0,0,0, 0,b*k,0,0, 0,0,d,e, 0,0,0,1];}   // OrthographicProjection: last row 0 0 0 1
   const d=(n+f)/(n-f),e=2*f*n/(n-f);return [c,0,0,0, 0,b*c,0,0, 0,0,d,e, 0,0,-1,0];                   // PerspectiveProjection: last row 0 0 -1 0
 }
-const Vp=()=>[WINW/2,0,0,WINW/2, 0,WINH/2,0,WINH/2, 0,0,.5,.5, 0,0,0,1];  // NDC -> window pixels and depth 0..1
+const Vp=()=>OV.V||[WINW/2,0,0,WINW/2, 0,WINH/2,0,WINH/2, 0,0,.5,.5, 0,0,0,1];  // NDC -> window pixels and depth 0..1
 
 /* constant frame changes so the pictures read upright: viewer frame is x right, y into the picture, z up */
 const Kc=[1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1];        // code camera (x,y,z) -> view (x,-z,y): depth = distance in front
@@ -140,6 +144,9 @@ function setLines(o,arr){gl.bindVertexArray(o.vao);gl.bindBuffer(gl.ARRAY_BUFFER
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);o.n=arr.length/3;}
 const L={grid:lineSet(),gridOut:lineSet(),frustum:lineSet(),screen:lineSet(),eye:lineSet(),card:lineSet(),axes:lineSet(),board:lineSet(),cam:lineSet()};
 const scr={vao:gl.createVertexArray(),buf:gl.createBuffer()};            // the near rectangle, textured with the camera's picture
+const full={vao:gl.createVertexArray(),buf:gl.createBuffer()};           // the cube's face, x and y from -1 to 1: the small screen in the corner of the picture
+gl.bindVertexArray(full.vao);gl.bindBuffer(gl.ARRAY_BUFFER,full.buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,0,0,0, 1,-1,0,1,0, 1,1,0,1,1, -1,-1,0,0,0, 1,1,0,1,1, -1,1,0,0,1]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);
 const FW=768,FH=432;let fbo=null,picTex=null;
 function initPicture(){
   picTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,picTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,FW,FH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
@@ -175,7 +182,10 @@ function buildCard(){
 
 /* world geometry that depends on the camera: ground grid (bright where the camera sees it), frustum, near face */
 function buildWorld(){
-  const C=Cm(),F=Fm(),T=mul(F,C),Ti=inv4(T),Ci0=inv4(C),cp=[Ci0[3],Ci0[7],Ci0[11]],fw=norm([-C[8],-C[9],-C[10]]);   // eye position and view direction, read back from the camera matrix
+  const C=Cm(),F=Fm(),T=mul(F,C),Ti=inv4(T),Ci0=inv4(C),cp=[Ci0[3]/Ci0[15],Ci0[7]/Ci0[15],Ci0[11]/Ci0[15]],fw=norm([-C[8],-C[9],-C[10]]);   // eye position and view direction, read back from the camera matrix
+  /* a matrix that flattens space has no way back: there is no frustum or camera to draw until the entry is changed again */
+  if(![...Ti,...cp,...fw].every(isFinite)){WORLD.flat=true;[L.frustum,L.screen,L.eye].forEach(o=>o.n=0);WORLD.noScr=true;return;}
+  WORLD.flat=WORLD.noScr=false;
   const planes=[];for(const i of [0,1,2]){for(const sg of [1,-1])planes.push([0,1,2,3].map(k=>T[12+k]+sg*T[i*4+k]));}
   const g=(pl,p)=>pl[0]*p[0]+pl[1]*p[1]+pl[2]*p[2]+pl[3];
   const fwdPl=[fw[0],fw[1],fw[2],-dot3(fw,cp)-1];       // keep >= 1 m in front of the eye so the page stays readable
@@ -253,13 +263,13 @@ function setVP(M){for(const pg of [progLine,progTex]){gl.useProgram(pg);gl.unifo
 function drawTextured(vao,tx,H,a,count){gl.useProgram(progTex);gl.uniformMatrix4fv(gl.getUniformLocation(progTex,"uH"),false,colMajor(H));gl.uniform1f(gl.getUniformLocation(progTex,"uA"),a);gl.uniform4fv(gl.getUniformLocation(progTex,"uDisp"),DISP);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tx);gl.uniform1i(gl.getUniformLocation(progTex,"uTex"),0);gl.bindVertexArray(vao);gl.drawArrays(gl.TRIANGLES,0,count);}
 /* what the game camera sees, rendered with the real F·C (and the card's model matrix): this is the picture that goes into the little rectangle */
-function renderPicture(){
+function renderPicture(s1){
   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,FW,FH);
   const bg=rgb("--panel");gl.clearColor(bg[0],bg[1],bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   setVP(mul(Fm(),Cm()));
   drawLines(L.grid,I4(),rgb("--muted"),.85);
-  drawTextured(quad.vao,heroTex,step(1,sat(tNow)),1,6);
+  drawTextured(quad.vao,heroTex,step(1,s1),1,6);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
 }
 /* 0 when the viewer sits in the camera's eye (looking through it), 1 once it has stepped out and can see the camera */
@@ -272,7 +282,7 @@ function viewFade(wor){
   return k+(1-k)*sat(tNow-2);
 }
 function frame(){
-  fit();renderPicture();gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  fit();renderPicture(sat(tNow));gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const VP=viewer(tNow);setVP(VP);
   const fg=rgb("--fg"),mu=rgb("--muted"),ac=rgb("--accent");
@@ -301,10 +311,26 @@ function frame(){
   DISP=ZERO;
   /* the picture on the near rectangle; see-through once the cube is shown so the card stays visible behind it */
   FADE.scr=worldA*vf*(1-.4*sat(tNow-2)+.4*sat(tNow-4));
-  if(FADE.scr>.02){gl.depthMask(FADE.scr>=.99);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,2);
+  if(FADE.scr>.02&&!WORLD.noScr){gl.depthMask(FADE.scr>=.99);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,2);
     drawTextured(scr.vao,picTex,wor.H,FADE.scr,6);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthMask(true);}
+  drawInset();
   overlay(VP,obj,wor);
 }
+/* the screen in the corner of the picture: always the finished result, also while an earlier step is shown; at the last step the picture itself is the screen */
+const insetA=()=>1-sat((tNow-4.2)/.5);
+function insetRect(w){const iw=w<480?80:Math.round(w*.25),ih=Math.round(iw*9/16);return {x:w-iw-12,y:12,w:iw,h:ih};}
+function drawInset(){
+  const a=insetA();if(a<=.02)return;
+  if(tNow<1)renderPicture(1);
+  const dpr=window.devicePixelRatio||1,R=insetRect(cv.width/dpr),box=[R.x*dpr,cv.height-(R.y+R.h)*dpr,R.w*dpr,R.h*dpr].map(Math.round),bg=rgb("--panel"),V=Vp();
+  gl.viewport(...box);gl.enable(gl.SCISSOR_TEST);gl.scissor(...box);gl.disable(gl.DEPTH_TEST);
+  gl.clearColor(bg[0]*a,bg[1]*a,bg[2]*a,a);gl.clear(gl.COLOR_BUFFER_BIT);
+  setVP(I4());drawTextured(full.vao,picTex,[V[0]*2/WINW,0,0,V[3]*2/WINW-1, 0,V[5]*2/WINH,0,V[7]*2/WINH-1, 0,0,0,0, 0,0,0,1],a,6);
+  gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,cv.width,cv.height);
+}
+/* the card's four corners as window pixels (null: not in front of the camera) */
+function cardPixels(){const m1=M1(),T=mul(Fm(),Cm()),V=Vp();return HERO.corners.map(c=>{const q=mv(T,mv(m1,[c[0],c[1],c[2],1]));return q[3]>1e-6?mv(V,[q[0]/q[3],q[1]/q[3],0,1]):null;});}
+function outline(g,pts){g.beginPath();for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4];if(a&&b){g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}}g.stroke();}
 function overlay(VP,obj,wor){
   const g=ov.getContext("2d"),W=ov.width,Hh=ov.height,dpr=window.devicePixelRatio||1;g.clearRect(0,0,W,Hh);g.save();g.scale(dpr,dpr);
   const w=W/dpr,h=Hh/dpr,proj=(H,p,dz)=>{const v=mv(H,[p[0],p[1],p[2],1]);if(dz)for(let k=0;k<4;k++)v[k]+=dz*DISP[k];const q=mv(VP,v);if(q[3]<=1e-6)return null;return [(q[0]/q[3]*.5+.5)*w,(1-(q[1]/q[3]*.5+.5))*h];};
@@ -312,21 +338,41 @@ function overlay(VP,obj,wor){
   g.font="12px system-ui";
   const a=.7,hh=HERO.h*.55;[["x",[a,0,0]],["y",[0,a,0]],["z",[0,0,hh]]].forEach(([n,p])=>{const q=proj(obj.H,p);if(q){g.fillStyle=mu;g.textAlign="left";g.fillText(n,q[0]+4,q[1]-3);}});
   DISP=mv(obj.j>=4?step(obj.j,obj.s):I4(),[0,obj.j<3?0:obj.j===3?obj.s:1,0,0]);const c=HERO.corners[sel],q=proj(obj.H,c,(BIC[sel]||{}).dz);DISP=ZERO;
+  /* where the card stands without the reader's changes: a dashed outline, and a line from its corner to the corner now */
+  if(edited()){
+    const gp=withCode(()=>{const o=chain(tNow,false),b=biasInfo();DISP=mv(o.j>=4?step(o.j,o.s):I4(),[0,o.j<3?0:o.j===3?o.s:1,0,0]);const r=HERO.corners.map((k,i)=>proj(o.H,k,b[i].dz));DISP=ZERO;return r;});
+    g.strokeStyle=fg;g.globalAlpha=.75;g.lineWidth=1;g.setLineDash([5,4]);outline(g,gp);
+    if(q&&gp[sel]&&Math.hypot(q[0]-gp[sel][0],q[1]-gp[sel][1])>12){g.beginPath();g.arc(gp[sel][0],gp[sel][1],5,0,7);g.stroke();g.strokeStyle=ac;g.setLineDash([2,3]);g.beginPath();g.moveTo(gp[sel][0],gp[sel][1]);g.lineTo(q[0],q[1]);g.stroke();}
+    g.setLineDash([]);g.globalAlpha=1;
+  }
   if(q){g.strokeStyle=ac;g.lineWidth=2;g.beginPath();g.arc(q[0],q[1],8,0,7);g.stroke();g.fillStyle=ac;g.beginPath();g.arc(q[0],q[1],2.5,0,7);g.fill();}
   g.fillStyle=mu;g.textAlign="center";
   if(FADE.cam>.3){const q=proj(wor.H,WORLD.eye);if(q)g.fillText("camera",q[0],q[1]+20);}
   /* stage 4: label the window box so the numbers in the panel can be found in the picture */
   const A4=sat((tNow-3.7)/.3)*(1-sat((tNow-4.1)/.5));
   if(A4>.02){
-    const boxH=tNow>4?step(5,sat(tNow-4)):I4(),bp=(px,py,d)=>proj(boxH,[px*PX,d*DZ,py*PX]),N=numbers(),dep=(N.p3n[2]+1)/2;
+    const boxH=tNow>4?step(5,sat(tNow-4)):I4(),bp=(px,py,d)=>proj(boxH,[px*PX,d*DZ,py*PX]),N=numbers(),dep=N.p4[2];
     g.globalAlpha=A4;g.font="11.5px system-ui";g.fillStyle=mu;
     [0,640,1280].forEach(px=>{const q=bp(px,0,0);if(q){g.textAlign="center";g.fillText(px===1280?"1280 px":String(px),q[0],q[1]+15);}});
     [0,360,720].forEach(py=>{const q=bp(0,py,0);if(q){g.textAlign="right";g.fillText(py===720?"720 px":String(py),q[0]-6,q[1]+4);}});
+    if(OV.V){g.strokeStyle=fg;g.lineWidth=1;g.setLineDash([5,4]);outline(g,[[0,0],[1280,0],[1280,720],[0,720]].map(k=>bp(k[0],k[1],0)));g.setLineDash([]);}
     [0,.5,1].forEach(d=>{const q=bp(1280,0,d);if(q){g.textAlign="left";g.fillText(d===0?"depth 0 (near plane)":d===1?"depth 1 (far plane)":"0.5",q[0]+7,q[1]+4);}});
     const qc=bp(N.p4[0],N.p4[1],dep),qf=bp(N.p4[0],0,dep),qd=bp(1280,0,dep);
     if(qc&&qf&&qd){g.strokeStyle=ac;g.lineWidth=1;g.setLineDash([4,4]);g.beginPath();g.moveTo(qc[0],qc[1]);g.lineTo(qf[0],qf[1]);g.lineTo(qd[0],qd[1]);g.stroke();g.setLineDash([]);
       g.fillStyle=ac;g.beginPath();g.arc(qd[0],qd[1],3.5,0,7);g.fill();g.textAlign="right";g.fillText("depth "+dep.toFixed(2),qd[0]-8,qd[1]-7);
       g.fillText(`pixel (${Math.round(N.p4[0])}, ${Math.round(N.p4[1])})`,qc[0]+16,qc[1]-26);}
+    g.globalAlpha=1;
+  }
+  const ia=insetA();
+  if(ia>.02){
+    const R=insetRect(w),to=k=>k&&[R.x+k[0]/WINW*R.w,R.y+R.h-k[1]/WINH*R.h],now=cardPixels().map(to);
+    g.globalAlpha=ia;g.save();g.beginPath();g.rect(R.x,R.y,R.w,R.h);g.clip();g.lineWidth=1;
+    if(edited()){g.strokeStyle=fg;g.setLineDash([3,3]);outline(g,withCode(cardPixels).map(to));g.setLineDash([]);}
+    g.strokeStyle=ac;outline(g,now);
+    if(now[sel]){g.fillStyle=ac;g.beginPath();g.arc(now[sel][0],now[sel][1],3,0,7);g.fill();}
+    g.restore();g.strokeStyle=mu;g.lineWidth=1;g.strokeRect(R.x+.5,R.y+.5,R.w-1,R.h-1);
+    g.font="11.5px system-ui";g.textAlign="right";g.fillStyle=mu;g.fillText(w<480?"screen":"result on the screen",R.x+R.w,R.y+R.h+15);
+    if(WORLD.flat&&w>=480){g.fillStyle=fg;g.fillText("a matrix flattens space: no frustum to draw",R.x+R.w,R.y+R.h+31);}
     g.globalAlpha=1;
   }
   g.restore();
@@ -368,7 +414,7 @@ const NOTE={
 function biasInfo(){
   const m1=M1(),FC=mul(Fm(),Cm()),hv=mv(m1,[HERO.h,0,0,0]),Hw=Math.hypot(hv[0],hv[1],hv[2]);
   return HERO.corners.map((c,i)=>{
-    const b=(P.zb&&i>=2)?.5*Hw:0,pw=mv(m1,[c[0],c[1],c[2],1]),a=mv(FC,pw),l=mv(FC,[pw[0],pw[1],pw[2]+b,1]);
+    const b=(P.zb&&i>=2)?.5*Hw:0,pw=mv(m1,[c[0],c[1],c[2],1]),a=mv(FC,pw),l=mv(FC,[pw[0],pw[1],pw[2]+b,pw[3]]);
     if(!b||!(Math.abs(l[3])>1e-9))return {b,dz:0,lz:a[2],lw:a[3],mz:a[2]};
     const mz=(a[3]/l[3])*l[2];return {b,dz:isFinite(mz)?mz-a[2]:0,lz:l[2],lw:l[3],mz:isFinite(mz)?mz:a[2]};});
 }
@@ -377,13 +423,27 @@ function numbers(){
   return {p0,p1,p2,p3,p3s,bi,p3n,p4,m1,C,F,Vp:Vp()};
 }
 function buildPanel(){
-  $("eq").innerHTML=`<div id="j_mwrap"></div><span class="op">×</span><div class="vec" id="j_vin"></div><span class="op">=</span><div class="vec" id="j_vout"></div><div class="name" id="j_nmat"></div><span></span><div class="name" id="j_nin"></div><span></span><div class="name" id="j_nout"></div><div class="cd" id="j_cmat"></div><span></span><div class="cd" id="j_cin"></div><span></span><div class="cd" id="j_cout"></div>`;
-  $("chain").innerHTML=["model","world","camera","clip","cube","window"].map((n,i)=>`<span data-c="${i}">${n}</span>`).join("→");
+  $("eq").innerHTML=`<div id="j_mwrap"></div><span class="op">×</span><div class="vec" id="j_vin"></div><span class="op">=</span><div class="vec" id="j_vout"></div><div class="name" id="j_nmat"><span id="j_nmt"></span> <button type="button" id="j_undo">undo changes</button></div><span></span><div class="name" id="j_nin"></div><span></span><div class="name" id="j_nout"></div><div class="cd" id="j_cmat"></div><span></span><div class="cd" id="j_cin"></div><span></span><div class="cd" id="j_cout"></div>`;
 }
+/* the corner's numbers at every stage, side by side; what the reader's changes have moved is in the accent colour */
+const PATH=[["model","x","y","z","w"],["world","x","y","z","w"],["camera","x","y","z","w"],["cube (÷ w)","x/w","y/w","z/w","w"],["window px","x","y","depth",""],["screen","","","",""]];
+$("path").innerHTML=PATH.map((p,i)=>`<button type="button" data-p="${i}"><span class="ph">${i?"→ ":""}${p[0]}</span>${i<5?p.slice(1).map(l=>`<span class="pr"><i>${l}</i><b></b></span>`).join(""):`<span class="px"></span>`}</button>`).join("");
+const inCube=N=>N.p3[3]>0&&[0,1,2].every(k=>Math.abs(N.p3n[k])<=1+1e-9);
+function pathRows(){const N=numbers();return {ok:inCube(N),v:[N.p0,N.p1,N.p2,[N.p3n[0],N.p3n[1],N.p3n[2],N.p3[3]],[N.p4[0],N.p4[1],N.p4[2]]].map(r=>r.map(fmt)),px:[N.p4[0],N.p4[1]]};}
+function path(sh){
+  const now=pathRows(),was=edited()?withCode(pathRows):now;
+  [...$("path").children].forEach((b,i)=>{
+    b.classList.toggle("on",i===sh);
+    if(i<5){[...b.querySelectorAll("b")].forEach((e,k)=>{const t=now.v[i][k]||"";if(e.textContent!==t)e.textContent=t;e.classList.toggle("ch",t!==(was.v[i][k]||""));});return;}
+    const e=b.querySelector(".px"),t=now.ok?`pixel<br><b>${Math.round(now.px[0])}, ${Math.round(now.px[1])}</b>`:`<b>cut off</b><br>outside the cube`;
+    if(e.dataset.t!==t){e.dataset.t=t;e.innerHTML=t;}e.classList.toggle("ch",now.ok!==was.ok||[0,1].some(k=>Math.round(now.px[k])!==Math.round(was.px[k])));
+  });
+}
+$("path").onclick=e=>{const b=e.target.closest("[data-p]");if(b)goTo(+b.dataset.p,900);};
 let curJ=-1,hotKey="",builtKey=null;
 const PREV={};
 /* a value that just changed lights up and fades, in the matrix and in both vectors */
-function flash(el){if(el&&el.animate)el.animate([{background:"color-mix(in srgb, var(--accent) 60%, transparent)"},{background:"transparent"}],{duration:1300,easing:"ease-out"});}
+function flash(el){if(el&&el._fl)el._fl.cancel();if(el&&el.animate)el._fl=el.animate([{background:"color-mix(in srgb, var(--accent) 60%, transparent)"},{background:"transparent"}],{duration:1300,easing:"ease-out"});}
 function panel(){
   const j=Math.min(5,Math.max(1,Math.ceil(tNow-1e-9))),st=Math.round(tNow);
   const sh=Math.min(5,Math.max(0,Math.round(tNow)));
@@ -394,22 +454,22 @@ function panel(){
   if(jj===1){M=N.m1;vin=N.p0;vout=N.p1;nin="model (x, y, z, 1)";nout="world";edit="M1";}
   else if(jj===2){M=N.C;vin=N.p1;vout=N.p2;nin="world";nout="camera";edit="C";}
   else if(jj===3){M=N.F;vin=N.p2;vout=N.p3;nin="camera";nout="clip (before ÷w)";edit="F";}
-  else if(jj===4){M=N.Vp;vin=N.p3n;vout=[N.p4[0],N.p4[1],N.p4[2],1];nin="cube (x/w, y/w, z/w, 1)";nout="window px, depth";}
+  else if(jj===4){M=N.Vp;vin=N.p3n;vout=[N.p4[0],N.p4[1],N.p4[2],1];nin="cube (x/w, y/w, z/w, 1)";nout="window px, depth";edit="V";}
   else {M=null;}
   $("calc").classList.toggle("off",jj===5);
   if(!rowAnim&&jj<5&&!$("calc").firstChild)$("calc").innerHTML=`<span>Hover a row of the matrix: it is multiplied out here, entry by entry.</span>`;
   const eq=$("eq");eq.classList.toggle("eqtext",jj===5);if(jj===5)eq.classList.remove("hascols");
-  if(jj===5){eq.innerHTML=`<div class="small">Each covered pixel gets its colour from the card's picture. The pixel's depth <b>${fmt((N.p3n[2]+1)/2)}</b> is compared with what the depth buffer already holds there; the picture keeps x_w = <b>${fmt(N.p4[0])}</b> and y_w = <b>${fmt(N.p4[1])}</b> (pixels).</div>`;
+  if(jj===5){hoverI=-1;eq.innerHTML=`<div class="small">Each covered pixel gets its colour from the card's picture. The pixel's depth <b>${fmt(N.p4[2])}</b> is compared with what the depth buffer already holds there; the picture keeps x_w = <b>${fmt(N.p4[0])}</b> and y_w = <b>${fmt(N.p4[1])}</b> (pixels).</div>`;
     $("rd").innerHTML="";builtKey=null;}
   else{
-    const key=jj+":"+(edit?1:0);
+    const key=jj+":"+edit;
     if(builtKey!==key){
-      stopRow();buildPanel();builtKey=key;PREV.M=null;
-      let h=`<div class="mat" id="j_mm">`;for(let i=0;i<16;i++)h+=edit?`<input type="number" step="0.01" data-i="${i}" data-row="${i>>2}">`:`<span data-i="${i}" data-row="${i>>2}"></span>`;h+="</div>";
+      stopRow();buildPanel();builtKey=key;PREV.M=null;if(!grab)hoverI=-1;
+      let h=`<div class="mat" id="j_mm">`;for(let i=0;i<16;i++)h+=locked(edit,i)?`<span data-i="${i}" data-row="${i>>2}"></span>`:`<input type="text" autocomplete="off" spellcheck="false" aria-label="row ${(i>>2)+1}, column ${i%4+1}" data-i="${i}" data-row="${i>>2}">`;h+=`</div><div class="jscr" id="j_scr"><i></i><i></i></div>`;
       $("mwrap").innerHTML=`<div class="mcols" id="j_mcols"></div>`+h;
       $("vin").innerHTML=[0,1,2,3].map(i=>`<span data-r="${i}"></span>`).join("");$("vout").innerHTML=[0,1,2,3].map(i=>`<span data-r="${i}"></span>`).join("");
     }
-    setCode(jj);$("nmat").textContent=["","model → world matrix","world → camera matrix","projection matrix","viewport matrix"][jj];$("nin").textContent=nin;$("nout").textContent=nout;
+    setCode(jj);$("nmt").textContent=["","model → world matrix","world → camera matrix","projection matrix","viewport matrix"][jj];$("undo").style.visibility=OV[edit]?"visible":"hidden";$("nin").textContent=nin;$("nout").textContent=nout;
     const ms=M.map(fmt),is=vin.map(fmt),os=vout.map(fmt),same=PREV.jj===jj&&PREV.M;
     [...document.querySelectorAll("#j_mm input,#j_mm span")].forEach((el,i)=>{
       if(el.tagName==="INPUT"){if(document.activeElement!==el)el.value=ms[i];el.classList.toggle("edited",!!OV[edit]&&EDS[edit].has(i));}else el.textContent=ms[i];
@@ -419,13 +479,15 @@ function panel(){
     PREV.jj=jj;PREV.M=ms;PREV.i=is;PREV.o=os;
     if(rowAnim){}
     else if(jj===3){const w=N.p3[3];const bi=N.bi,zs=bi.b?`<span class="jn">the shader replaces z (ZBias = ${fmt(bi.b)}, half the card's height):</span><br>lifted corner: z = ${fmt(bi.lz)}, w = ${fmt(bi.lw)}<br>ModifiedZ = (${fmt(w)} ÷ ${fmt(bi.lw)}) · ${fmt(bi.lz)} = <b>${fmt(bi.mz)}</b> instead of ${fmt(N.p3[2])}<br>gl_Position = (${fmt(N.p3[0])}, ${fmt(N.p3[1])}, ${fmt(bi.mz)}, ${fmt(w)})<br>`:(P.zb?`<span class="jn">ZBias is 0 for this corner: z stays ${fmt(N.p3[2])}.</span><br>`:`<span class="jn">There is no z bias on day 366: z stays ${fmt(N.p3[2])}.</span><br>`);
-      $("rd").innerHTML=zs+`<span class="jn">divide by w = ${fmt(w)}:</span> (${fmt(N.p3s[0]/w)}, ${fmt(N.p3s[1]/w)}, ${fmt(N.p3s[2]/w)})<br><span class="jn">${Math.abs(N.p3n[0])<=1&&Math.abs(N.p3n[1])<=1&&Math.abs(N.p3n[2])<=1?"inside the cube: drawn":"outside the cube: clipped"}</span>`;}
+      $("rd").innerHTML=zs+`<span class="jn">divide by w = ${fmt(w)}:</span> (${fmt(N.p3s[0]/w)}, ${fmt(N.p3s[1]/w)}, ${fmt(N.p3s[2]/w)})<br><span class="jn">${inCube(N)?"inside the cube: drawn":"outside the cube: clipped"}</span>`;}
+    else if(jj===4&&OV.V){const cb=N.p3n,V=N.Vp;$("rd").innerHTML=`<span class="jn">worked out for the followed corner:</span><br>x_w = ${fmt(V[0])} × ${fmt(cb[0])} + ${fmt(V[3])} = <b>${fmt(N.p4[0])}</b> px from the left<br>y_w = ${fmt(V[5])} × ${fmt(cb[1])} + ${fmt(V[7])} = <b>${fmt(N.p4[1])}</b> px from the bottom<br>depth = ${fmt(V[10])} × ${fmt(cb[2])} + ${fmt(V[11])} = <b>${fmt(N.p4[2])}</b>`;}
     else if(jj===4){const cb=N.p3n;panelState.rd=`<span class="jn">worked out for the followed corner:</span><br>x_w = (${fmt(cb[0])} + 1) ÷ 2 × 1280 = <b>${fmt(N.p4[0])}</b> px from the left<br>y_w = (${fmt(cb[1])} + 1) ÷ 2 × 720 = <b>${fmt(N.p4[1])}</b> px from the bottom<br>depth = (${fmt(cb[2])} + 1) ÷ 2 = <b>${fmt(N.p4[2])}</b><br><span class="jn">depth is not a place on the screen: it is the number stored in the depth buffer (0 = near plane, 1 = far plane). Hover a row for more.</span>`;$("rd").innerHTML=panelState.rd;}
     else $("rd").innerHTML=`<span class="jn">Hover a row of the matrix.</span>`;
     panelState.M=M;panelState.vin=vin;panelState.vout=vout;panelState.jj=jj;panelState.edit=edit;
   }
   curJ=jj;
-  [...document.querySelectorAll("#j_chain span")].forEach((e,i)=>e.classList.toggle("cur",i===[0,1,2,3,4,5][sh]||false));
+  path(sh);$("ent").classList.toggle("off",jj===5);if(jj<5)tellEntry();
+  if(grab&&grab.on)drawRow(hoverRow,10,true);
   $("cap").innerHTML=`<b>${S.h}.</b> ${HINT[sh]}`;
   [...document.querySelectorAll("#j_stagebar button[data-s]")].forEach(b=>b.classList.toggle("on",+b.dataset.s===sh));
 }
@@ -460,10 +522,129 @@ function setCode(jj){
     el.addEventListener("click",()=>{cPinned=true;showCode(el);});});
 }
 
-$("side").addEventListener("input",e=>{
-  const el=e.target.closest("#j_mm input");if(!el||!panelState.edit)return;const v=parseFloat(el.value);if(!isFinite(v))return;
-  const cur=panelState.edit==="M1"?M1():panelState.edit==="C"?Cm():Fm();const M=cur.slice();M[+el.dataset.i]=v;OV[panelState.edit]=M;EDS[panelState.edit].add(+el.dataset.i);worldChanged();panel();
+/* ---- changing an entry: drag it left or right, type it, or use the arrow keys ---- */
+const matOf={M1,C:Cm,F:Fm,V:Vp};
+/* the window step only scales and shifts each axis (glViewport, glDepthRange): six numbers, the rest is fixed */
+const VFREE=[0,3,5,7,10,11];
+const locked=(edit,i)=>edit==="V"&&!VFREE.includes(i);
+const unit=(edit,i)=>edit==="V"?(i<8?1:.005):i%4===3&&i<12?.02:.01;       // change per pixel dragged
+function setEntry(edit,i,v){
+  if(edit==="V"&&(i===0||i===5))v=Math.max(0,v);                           // glViewport takes no negative width or height
+  const code=withCode(()=>matOf[edit]()),M=matOf[edit]().slice();
+  M[i]=v;if(Math.abs(v-code[i])<1e-9){M[i]=code[i];EDS[edit].delete(i);}else EDS[edit].add(i);
+  OV[edit]=EDS[edit].size?M:null;worldChanged();panel();
+}
+let grab=null,hoverI=-1;
+function markEntry(el){                                                     // the frame with the two arrows, around the entry under the pointer
+  const s=$("scr");if(!s)return;
+  if(!el||el.tagName!=="INPUT"){s.classList.remove("on");return;}
+  s.style.cssText=`left:${el.offsetLeft}px;top:${el.offsetTop}px;width:${el.offsetWidth}px;height:${el.offsetHeight}px`;s.classList.add("on");
+}
+$("side").addEventListener("pointerdown",e=>{
+  const el=e.target.closest("#j_mm input");if(!el||e.button||document.activeElement===el)return;
+  const edit=panelState.edit,i=+el.dataset.i;
+  if(document.activeElement&&document.activeElement.matches("#j_mm input"))document.activeElement.blur();
+  grab={el,edit,i,x:e.clientX,from:matOf[edit]()[i],code:withCode(()=>matOf[edit]())[i],on:false,id:e.pointerId};
+  hoverI=i;markEntry(el);tellEntry();
+  try{el.setPointerCapture(e.pointerId);}catch(_){}
 });
+/* the field gets the keyboard on release, and only if the pointer did not move: otherwise a drag would select text */
+$("side").addEventListener("mousedown",e=>{const el=e.target.closest("#j_mm input");if(el&&document.activeElement!==el)e.preventDefault();});
+$("side").addEventListener("pointermove",e=>{
+  if(!grab||e.pointerId!==grab.id)return;const dx=e.clientX-grab.x;
+  if(!grab.on){
+    if(Math.abs(dx)<3)return;
+    grab.on=true;grab.x=e.clientX;grab.fine=e.shiftKey;$("scr").classList.add("grab");
+    token++;playing=false;playB.textContent="▶ Play the journey";
+    stopRow();hoverRow=grab.i>>2;rowAnim={t:0};markRow(hoverRow);
+    if(tNow<.5)goTo(1,700);                                                // the model stage shows the card before this matrix: go where its effect can be seen
+    return;
+  }
+  if(e.shiftKey!==grab.fine){grab.fine=e.shiftKey;grab.from=matOf[grab.edit]()[grab.i];grab.x=e.clientX;return;}
+  const u=unit(grab.edit,grab.i)*(grab.fine?.1:1);let v=Math.round((grab.from+dx*u)/u)*u;
+  if(!grab.fine&&Math.abs(v-grab.code)<3.5*u)v=grab.code;                  // it catches at the starting value, so the way back is easy to find
+  setEntry(grab.edit,grab.i,v);
+});
+function release(e){
+  if(!grab||e.pointerId!==grab.id)return;const g=grab;grab=null;$("scr").classList.remove("grab");
+  if(!g.on&&e.type==="pointerup"){g.el.focus();g.el.select();return;}
+  if(e.pointerType==="mouse"){const r=$("side").getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)leaveSide();}
+}
+$("side").addEventListener("pointerup",release);$("side").addEventListener("pointercancel",release);
+$("side").addEventListener("input",e=>{
+  const el=e.target.closest("#j_mm input");if(!el||!panelState.edit)return;const v=parseFloat(el.value.replace(",",".").replace("−","-"));if(isFinite(v))setEntry(panelState.edit,+el.dataset.i,v);
+});
+$("side").addEventListener("keydown",e=>{
+  const el=e.target.closest("#j_mm input");if(!el)return;
+  if(e.key==="Enter"||e.key==="Escape"){el.blur();return;}
+  if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
+  const i=+el.dataset.i,ed=panelState.edit;setEntry(ed,i,matOf[ed]()[i]+(e.key==="ArrowUp"?1:-1)*unit(ed,i)*(e.shiftKey?.1:1));el.value=fmt(matOf[ed]()[i]);
+});
+$("side").addEventListener("focusin",e=>{const el=e.target.closest("#j_mm input");if(el){hoverI=+el.dataset.i;markEntry(el);tellEntry();}});
+$("side").addEventListener("focusout",e=>{if(e.target.closest("#j_mm input"))panel();});
+$("side").addEventListener("click",e=>{if(e.target.id!=="j_undo")return;const k=panelState.edit;OV[k]=null;EDS[k].clear();worldChanged();panel();});
+
+/* ---- what one entry does: first the plain arithmetic, then what that means at this stage ---- */
+const IN=[null,["x","y","z"],["x_world","y_world","z_world"],["x_camera","y_camera","z_camera"],["x/w","y/w","z/w"]];
+const OUT=[null,["x_world","y_world","z_world","w_world"],["x_camera","y_camera","z_camera","w_camera"],["x_c","y_c","z_c","w_c"],["x_w","y_w","depth","1"]];
+function meaning(jj,r,c){
+  const at=r*4+c,ud=(up,down)=>`Raise it and ${up}; lower it and ${down}.`;
+  if(jj===1){
+    if(c===1)return "Every corner has y = 0, because the card is flat, so this entry changes nothing.";
+    return {0:"The card’s x axis along the world’s x: its width. "+ud("the card gets wider","it gets narrower, below 0 mirrored"),
+      4:"The card’s x axis along the world’s y. "+ud("its right side swings away from the viewer","its left side swings away instead"),
+      8:"The card’s x axis along the world’s z. "+ud("its right side goes up and its left side down","it is the other way round"),
+      2:"The card’s up axis along the world’s x: a slant. The bottom corners stay. "+ud("the top moves right","the top moves left"),
+      6:"The card’s up axis along the world’s y: how far the card leans back. "+ud("its top moves away from the viewer","its top comes nearer"),
+      10:"The card’s up axis along the world’s z: how high its top is. "+ud("the top goes up","it goes down, below 0 under the ground"),
+      3:"Where the card stands, left to right. "+ud("the whole card moves right","it moves left"),
+      7:"How far away the card stands. "+ud("the whole card moves away from the viewer","it comes nearer"),
+      11:"How high the card stands. "+ud("the whole card leaves the ground","it sinks into the ground"),
+      12:"w is then no longer 1 and differs between left and right; the divide by w turns that into size. "+ud("the right side comes out smaller than the left","it comes out larger"),
+      14:"w is then no longer 1 for the top corners; the divide by w turns that into size. "+ud("the top comes out smaller","it comes out larger"),
+      15:"w is this number for every corner; the divide by w scales the card, measured from the world’s origin. "+ud("the card gets smaller","it gets larger")}[at];
+  }
+  if(jj===2){
+    const to=["right","up","toward the camera"][r],back=["left","down","away from it"][r];
+    if(r===3)return P.ortho?(c===3?"w is this number for every point, and x, y and z are divided by it. "+ud("the whole picture gets smaller","it gets larger")
+        :`w then depends on ${IN[2][c]}. `+ud(`points with a larger ${IN[2][c]} come out smaller`,"they come out larger"))
+      :"The projection multiplies this w only by its entry e, for the depth. Either way the place on the screen stays the same and only the depth changes.";
+    if(c===3)return ud(`the whole world moves ${to}, as if the camera moved ${["left","down","forward"][r]}`,`it moves ${back}, as if the camera moved ${["right","up","back"][r]}`);
+    return `Row ${r+1} is the camera’s ${"XYZ"[r]} axis; this is its ${"xyz"[c]} part. `+ud(`points move ${to} in proportion to their ${IN[2][c]}`,`they move ${back}`)+" Alone it slants or stretches the view: turning the camera changes all nine entries together.";
+  }
+  if(jj===3){
+    const o=P.ortho,to=["right","up"][r],back=["left","down"][r];
+    if(r<2){
+      if(c===r)return (o?`The size of the picture ${r?"up and down":"sideways"}. `:r?"The focal length c times the aspect ratio b. ":"The focal length c. ")+ud(`the picture is stretched ${r?"up and down":"sideways"}`,"it is squeezed, below 0 mirrored")+(o?"":` A real zoom changes ${r?"x":"y"} by the same factor.`);
+      if(c<2)return "A slant. "+(r?ud("points move up the farther right they are","they move down"):ud("points move right the higher they are","they move left"));
+      if(c===2)return o?"A slant along the depth, called an oblique projection. "+ud(`points move ${back} the farther away they are`,`they move ${to}`):"After the divide by w = −z this is the same shift at every distance. "+ud(`the whole picture moves ${back}`,`it moves ${to}`);
+      return o?ud(`the whole picture moves ${to}`,`it moves ${back}`):"After the divide by w this shift is large for near points and small for far ones. "+ud(`the picture moves ${to}, as if the camera moved ${back}`,`it moves ${back}, as if the camera moved ${to}`);
+    }
+    if(r===2){
+      if(c<2)return "Makes the depth depend on the place in the picture, which itself stays the same. "+ud(`the depth grows toward the ${c?"top":"right"}`,`it grows toward the ${c?"bottom":"left"}`);
+      return `Called ${c===2?"d":"e"} in the code; d and e together put the near plane at −1 and the far plane at 1. `+(c===2?ud("every depth moves toward the near plane","it moves toward the far plane"):ud("every depth moves toward the far plane","it moves toward the near plane"))+" The place on the screen stays the same; what leaves −1 to 1 is cut off.";
+    }
+    if(c<2)return `w then differs from ${c?"bottom to top":"left to right"}, as if the camera were tilted. `+ud(`the picture narrows toward the ${c?"top":"right"}`,`it narrows toward the ${c?"bottom":"left"}`);
+    if(c===2)return o?"At 0 the distance does not count: that is the orthographic projection. "+ud("far things come out larger","they come out smaller, as in perspective")
+      :"This entry makes the perspective: w is the distance in front of the camera. "+ud("w shrinks and everything gets larger, until at 0 there is nothing to divide by","w grows and everything gets smaller");
+    return o?"w is this number for every point, and x, y and z are divided by it. "+ud("the whole picture gets smaller","it gets larger"):"Added to every w. "+ud("the picture gets smaller and the distance counts less, a flatter perspective","it gets larger and the distance counts more");
+  }
+  if(locked("V",at))return "Fixed. glViewport and glDepthRange only scale and shift each axis; they have no number for this entry.";
+  return {0:"Half the width of the area drawn to, in pixels. "+ud("the picture gets wider","it gets narrower"),3:"Where the middle of the picture lies, in pixels from the left. "+ud("the picture moves right","it moves left"),
+    5:"Half the height of the area drawn to, in pixels. "+ud("the picture gets taller","it gets flatter"),7:"Where the middle of the picture lies, in pixels from the bottom. "+ud("the picture moves up","it moves down"),
+    10:"Half the range of depths. glDepthRange sets it; by default the depths go from 0 to 1. "+ud("the depths lie farther apart","they lie closer together")+" The picture stays the same.",
+    11:"The depth in the middle of the cube. "+ud("every depth gets larger, that is farther","it gets smaller, that is nearer")+" The picture stays the same."}[at];
+}
+function tellEntry(){
+  const box=$("ent"),jj=panelState.jj,i=hoverI;if(!box||!panelState.M)return;
+  let h=`<span class="jn"><b class="arr">↔</b> Drag a number left or right to change it, or click it to type. Shift makes the steps smaller.</span>`;
+  if(i>=0&&jj<5){
+    const r=i>>2,c=i&3,M=panelState.M,v=fmt(M[i]),ed=panelState.edit,was=fmt(withCode(()=>matOf[ed]())[i]);
+    h=`<b>Row ${r+1}, column ${c+1}</b> <span class="jn">${r===3&&jj===4?"":c<3?`${v} × ${IN[jj][c]} goes into ${OUT[jj][r]}`:`${v} is added to ${OUT[jj][r]}`}</span>${was!==v?` <span class="was">was ${was}</span>`:""}<br>${meaning(jj,r,c)||""}`;
+    if(c<3&&!(jj===1&&c===1)&&!locked(ed,i)&&Math.abs(panelState.vin[c])<5e-4)h+=` <span class="jn">For the followed corner ${IN[jj][c]} is 0, so this corner does not move${jj===1&&c===2?"; follow a top corner to see its numbers change":""}.</span>`;
+  }
+  if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}
+}
 /* Hover a row of the matrix: the row is read entry by entry, each entry is paired with the matching entry of the
    vector on its right, the products are added up, and the sum is written into the vector after the equals sign. */
 let rowAnim=null,hoverRow=-1;
@@ -474,49 +655,52 @@ function stopRow(){
   document.querySelectorAll("#j_side .hot,#j_side .rdc,#j_side .wrc,#j_side .part").forEach(x=>x.classList.remove("hot","rdc","wrc","part"));
   if(panelState.vout&&$("vout"))[...$("vout").children].forEach((e,i)=>{e.textContent=fmt(panelState.vout[i]);});
 }
+function markRow(row){document.querySelectorAll(`#j_mm [data-row="${row}"]`).forEach(x=>x.classList.add("hot"));$("vout").children[row].classList.add("hot");}
+/* states: 0 nothing; for each entry j: 1+2j = both operands read and the × flashes, 2+2j = the product written
+   (and the + beside it, from the second row on); 9 = the four products read and the + signs flash;
+   10 = the sum written underneath and, at the same moment, into the vector (held). live: an entry is being dragged,
+   so the finished sum is shown at once, without flashes, and the dragged entry's own product is marked */
+const LAST=10,MS=[500,650,650,650,650,650,650,650,650,750,2800];
+function drawRow(row,s,live){
+  const M=panelState.M,vin=panelState.vin,vout=panelState.vout;if(!M||row<0||!$("vout"))return;
+  document.querySelectorAll("#j_side .rdc").forEach(x=>x.classList.remove("rdc"));
+  const cur=live?hoverI&3:s>=1&&s<=8&&s%2===1?(s-1)/2:-1;           // entry being read in the matrix and the vector
+  if(cur>=0){if(!live)document.querySelector(`#j_mm [data-i="${row*4+cur}"]`).classList.add("rdc");$("vin").children[cur].classList.add("rdc");}
+  const prod=[0,1,2,3].map(j=>M[row*4+j]*vin[j]),total=vout[row];
+  const out=$("vout").children[row];                  // keeps its dot until the sum is written into it
+  out.classList.toggle("part",s<LAST);out.classList.toggle("wrc",s===LAST);
+  out.textContent=s<LAST?"·":fmt(total);
+  if(s===LAST&&!live)flash(out);
+  const nm=((NAMES[panelState.jj]||[])[row]||"").split(" ")[0],fl=live?"":" fl";
+  let h=`<span class="jn">row ${row+1} of the matrix, read entry by entry against the vector:</span><div class="dot">`;
+  for(let j=0;j<4;j++){
+    const reading=live?j===cur:s===1+2*j,writing=!live&&s===2+2*j,shown=s>=2+2*j;
+    const w=s<1+2*j?" wait":"";                      // rows not reached yet are dimmed
+    h+=`<span class="${reading?"rdc":""}${w}">${fmt(M[row*4+j])}</span><span class="t op${reading?fl:""}${w}">×</span><span class="${reading?"rdc":""}${w}">${fmt(vin[j])}</span><span class="t${w}">=</span>`
+      +`<span class="${writing?"wrc fl":""}${s===9||(live&&reading)?" rdc":""}${shown?"":" ghost"}">${fmt(prod[j])}</span>`
+      +`<span class="t op${s===9&&j>0?" fl":""}${j>0&&shown?"":" ghost"}">+</span>`;
+  }
+  h+=`<i class="rule"></i><span class="t lab">${nm} =</span><span class="${s===10?"wrc"+fl:""}${s>=10?"":" ghost"}">${fmt(total)}</span><span class="t ghost">+</span></div>`;
+  $("calc").innerHTML=h;
+  if(panelState.jj===4&&OV.V&&row<3)$("rd").innerHTML=`<span class="jn">${OUT[4][row]} = ${fmt(M[row*5])} × ${IN[4][row]} + ${fmt(M[row*4+3])}</span>`;
+  else $("rd").innerHTML=`<span class="jn">${panelState.jj===3&&row===2&&!P.zb&&!P.ortho?"z becomes d·z + e; divided by w it gives the depth":((panelState.jj===3&&P.ortho?NOTE3O:NOTE[panelState.jj])||[])[row]||""}</span>`;
+}
 function startRow(row){
   const keepH=$("rd").style.minHeight||$("rd").offsetHeight+"px";     // the right-hand text must not shrink or grow while hovering
-  stopRow();hoverRow=row;rowAnim={t:0};$("rd").style.minHeight=keepH;
-  /* states: 0 nothing; for each entry j: 1+2j = both operands read and the × flashes, 2+2j = the product written
-     (and the + beside it, from the second row on); 9 = the four products read and the + signs flash;
-     10 = the sum written underneath and, at the same moment, into the vector (held) */
-  const LAST=10,MS=[500,650,650,650,650,650,650,650,650,750,2800];
-  const cell=(j)=>document.querySelector(`#j_mm [data-i="${row*4+j}"]`);
-  const draw=(s)=>{
-    const M=panelState.M,vin=panelState.vin,vout=panelState.vout;if(!M)return;
-    document.querySelectorAll("#j_side .rdc").forEach(x=>x.classList.remove("rdc"));
-    const cur=s>=1&&s<=8&&s%2===1?(s-1)/2:-1;           // entry being read in the matrix and the vector
-    if(cur>=0){cell(cur).classList.add("rdc");$("vin").children[cur].classList.add("rdc");}
-    const prod=[0,1,2,3].map(j=>M[row*4+j]*vin[j]),total=vout[row];
-    const out=$("vout").children[row];                  // keeps its dot until the sum is written into it
-    out.classList.toggle("part",s<LAST);out.classList.toggle("wrc",s===LAST);
-    out.textContent=s<LAST?"·":fmt(total);
-    if(s===LAST)flash(out);
-    const nm=((NAMES[panelState.jj]||[])[row]||"").split(" ")[0];
-    let h=`<span class="jn">row ${row+1} of the matrix, read entry by entry against the vector:</span><div class="dot">`;
-    for(let j=0;j<4;j++){
-      const reading=s===1+2*j,writing=s===2+2*j,shown=s>=2+2*j;
-      const w=s<1+2*j?" wait":"";                      // rows not reached yet are dimmed
-      h+=`<span class="${reading?"rdc":""}${w}">${fmt(M[row*4+j])}</span><span class="t op${reading?" fl":""}${w}">×</span><span class="${reading?"rdc":""}${w}">${fmt(vin[j])}</span><span class="t${w}">=</span>`
-        +`<span class="${writing?"wrc fl":""}${s===9?" rdc":""}${shown?"":" ghost"}">${fmt(prod[j])}</span>`
-        +`<span class="t op${s===9&&j>0?" fl":""}${j>0&&shown?"":" ghost"}">+</span>`;
-    }
-    h+=`<i class="rule"></i><span class="t lab">${nm} =</span><span class="${s===10?"wrc fl":""}${s>=10?"":" ghost"}">${fmt(total)}</span><span class="t ghost">+</span></div>`;
-    $("calc").innerHTML=h;
-    $("rd").innerHTML=`<span class="jn">${panelState.jj===3&&row===2&&!P.zb&&!P.ortho?"z becomes d·z + e; divided by w it gives the depth":((panelState.jj===3&&P.ortho?NOTE3O:NOTE[panelState.jj])||[])[row]||""}</span>`;
-  };
-  document.querySelectorAll(`#j_mm [data-row="${row}"]`).forEach(x=>x.classList.add("hot"));
-  $("vout").children[row].classList.add("hot");
+  stopRow();hoverRow=row;rowAnim={t:0};$("rd").style.minHeight=keepH;markRow(row);
   /* the step-by-step marking is the content, so it plays even with "reduce motion"; only the zoom and flash effects are switched off (CSS, flash()) */
   let s=0;
-  const tick=()=>{ if(!rowAnim)return;draw(s);const wait=MS[s];s=s===LAST?0:s+1;rowAnim.t=setTimeout(tick,wait); };
+  const tick=()=>{ if(!rowAnim)return;drawRow(row,s);const wait=MS[s];s=s===LAST?0:s+1;rowAnim.t=setTimeout(tick,wait); };
   tick();
 }
 $("side").addEventListener("mouseover",e=>{
+  if(grab)return;
   const c=e.target.closest("#j_mm [data-row]");if(!c||!panelState.M)return;
+  hoverI=+c.dataset.i;markEntry(c);tellEntry();
   const row=+c.dataset.row;if(row===hoverRow)return;startRow(row);
 });
-$("side").addEventListener("mouseleave",()=>{stopRow();panel();});
+function leaveSide(){if(grab)return;hoverI=-1;const f=document.activeElement;if(f&&f.matches("#j_mm input"))hoverI=+f.dataset.i;else markEntry(null);stopRow();panel();}
+$("side").addEventListener("mouseleave",leaveSide);
 
 /* ================= controls, stage bar, animation ================= */
 const SL=[
@@ -534,7 +718,7 @@ SL.forEach(([grp,key,label,min,max,step,unit,kind])=>{
   show();groups[grp].appendChild(l);
 });
 const reset=document.createElement("button");reset.textContent="Reset";reset.style.cssText="margin-top:6px";
-reset.onclick=()=>{Object.assign(P,P0);syncProj();OV.M1=OV.C=OV.F=null;Object.values(EDS).forEach(s=>s.clear());document.querySelectorAll("#j_ctl input").forEach((el,k)=>{el.value=P[SL[k][1]];el.dispatchEvent(new Event("input"));});};
+reset.onclick=()=>{Object.assign(P,P0);syncProj();OV.M1=OV.C=OV.F=OV.V=null;Object.values(EDS).forEach(s=>s.clear());document.querySelectorAll("#j_ctl input").forEach((el,k)=>{el.value=P[SL[k][1]];el.dispatchEvent(new Event("input"));});};
 groups.Lens.appendChild(reset);
 const casey=document.createElement("button");casey.textContent="Casey's near and far (0.1, 100)";casey.style.cssText="margin:6px 0 0 6px";
 casey.onclick=()=>{P.n=.1;P.f=100;OV.F=null;document.querySelectorAll("#j_ctl input").forEach((el,k)=>{const key=SL[k][1];if(key==="n"||key==="f"){el.value=P[key];}});worldChanged();panel();};
@@ -551,7 +735,7 @@ SBN.forEach((n,i)=>{const b=document.createElement("button");b.textContent=`${i}
 const sp=document.createElement("span");sp.className="sp";$("stagebar").appendChild(sp);
 const pl=document.createElement("span");pl.className="lbl";pl.textContent="Projection:";$("stagebar").appendChild(pl);projBtn.forEach(b=>$("stagebar").appendChild(b));{const zl=document.createElement("span");zl.className="lbl";zl.textContent="Code of:";$("stagebar").appendChild(zl);zbBtn.forEach(b=>$("stagebar").appendChild(b));}syncProj();
 const playB=document.createElement("button");playB.className="primary";playB.textContent="▶ Play the journey";$("stagebar").appendChild(playB);
-let anim=null,playing=false,token=0;
+let playing=false,token=0;
 const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
 function setT(v){tNow=Math.min(5,Math.max(0,v));$("scrub").value=tNow;panel();mark();}
 function goTo(target,dur){return new Promise(res=>{const my=++token,from=tNow,t0=performance.now(),u0={...user};playing=false;playB.textContent="▶ Play the journey";
