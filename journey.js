@@ -13,7 +13,7 @@ HOST.innerHTML=`  <div class="vtitle">One corner of the hero, from model space t
     <div class="jpath" id="j_path"></div>
   </div>
   <div class="jpanel" id="j_side">
-    <div><div class="pick" id="j_pick"><span>follow corner:</span></div><div class="eq" id="j_eq"></div><div class="jent" id="j_ent"></div><div id="j_calc"></div></div>
+    <div><div class="pick" id="j_pick"><span>follow corner:</span></div><div class="pick" id="j_amode"><span>matrix in:</span></div><div class="eq" id="j_eq"></div><div class="jent" id="j_ent"></div><div id="j_calc"></div></div>
     <div><div class="jh" id="j_sh"></div><p class="why" id="j_sw"></p><div class="read" id="j_rd"></div></div>
   </div>
   <div class="ctl" id="j_ctl"></div>
@@ -360,7 +360,7 @@ function overlay(VP,obj,wor){
     const qc=bp(N.p4[0],N.p4[1],dep),qf=bp(N.p4[0],0,dep),qd=bp(1280,0,dep);
     if(qc&&qf&&qd){g.strokeStyle=ac;g.lineWidth=1;g.setLineDash([4,4]);g.beginPath();g.moveTo(qc[0],qc[1]);g.lineTo(qf[0],qf[1]);g.lineTo(qd[0],qd[1]);g.stroke();g.setLineDash([]);
       g.fillStyle=ac;g.beginPath();g.arc(qd[0],qd[1],3.5,0,7);g.fill();g.textAlign="right";g.fillText("depth "+dep.toFixed(2),qd[0]-8,qd[1]-7);
-      g.fillText(`pixel (${Math.round(N.p4[0])}, ${Math.round(N.p4[1])})`,qc[0]+16,qc[1]-26);}
+      g.fillText(`pixel (${Math.floor(N.p4[0])}, ${Math.floor(N.p4[1])})`,qc[0]+16,qc[1]-26);}
     g.globalAlpha=1;
   }
   const ia=insetA();
@@ -383,7 +383,7 @@ function loop(){if(dirty){dirty=false;try{frame();}catch(e){console.error(e);}}r
 /* ================= panel: current step with the real numbers ================= */
 const NAMES=[["x","y","z","1"],["x_world","y_world","z_world","w_world"],["x_camera","y_camera","z_camera","w_camera"],["x_c","y_c","z_c","w_c"],["x_w","y_w","depth","1"]];
 const STEP=[
- {h:"Model space",why:"The card is described around its own origin, at its feet: x across, y out of the card, z up. The world is not involved yet."},
+ {h:"Model space",why:"The card is described around its own origin, at its feet: x across, y through the card from front to back, z up. The world is not involved yet."},
  {h:"Model → world",why:""},
  {h:"World → camera",why:"CameraTransform: the camera's three axes are the rows, the last column is −(axes · camera position). The whole world is moved so the camera sits at the origin. In the code the camera looks down −z; the picture shows depth as distance in front of the camera, so it points forward."},
  {h:"Projection, then divide by w",why:"PerspectiveProjection makes four numbers; the hardware then divides x, y and z by the fourth. The frustum becomes the cube [−1, 1]³ and far things shrink toward the middle. Depth is squeezed toward +1. Two things go beyond the matrix. The game multiplies this matrix and the camera matrix into one (SetCameraTransform), so the shader gets a single Transform. And the shader does not keep z: it takes the depth from the corner lifted by ZBias and keeps x, y and w (ModifiedZ). ZBias is 0 for a card's bottom corners and half its height for the top ones, so the top of an upright sprite gets the depth of a point higher up. In the episodes (by the end of each day's source): day 368, the corners carry ZBias as their fourth number; day 369, the vertex shader lifts the corner and takes z from it; day 374, Debugging Z Transform and Bias, adds ModifiedZ so that the divide gives the lifted corner's depth, and ZBias becomes half the height. Switch to day 366 to see the plain matrix."},
@@ -395,7 +395,8 @@ function whyOf(sh){
   if(sh===1) return P.zb
     ? "The model matrix scales, turns and moves the card to where it stands. The game has no such matrix; it does this step on the CPU, in PushBitmap: a card's corners are a base point (MinP) plus its horizontal and vertical axes (XAxis, YAxis), which already hold the size. An upright sprite takes both axes from the camera, so the card leans back to face it. On day 375 the height of the up axis goes only 0.8 of the way from upright to the camera's. The values relate to the columns like this: XAxis = width × column 1, YAxis = height × column 3, MinP = column 4 − XAxis ÷ 2, because the card's origin is its bottom centre and MinP is its bottom-left corner."
     : "The model matrix scales, turns and moves the card to where it stands. The game has no such matrix; it does this step on the CPU. PushBitmap stores a base point (P) and the card's horizontal and vertical axes (XAxis, YAxis), which already hold the size, and the OpenGL code adds them up into the four corners. An upright sprite takes both axes from the camera, so the card leans back to face it. The values relate to the columns like this: XAxis = width × column 1, YAxis = height × column 3, P = column 4 − XAxis ÷ 2, because the card's origin is its bottom centre and P is its bottom-left corner.";
-  if(sh===3&&!P.ortho&&!P.zb) return "PerspectiveProjection makes four numbers; the hardware then divides x, y and z by the fourth. The frustum becomes the cube [−1, 1]³ and far things shrink toward the middle. Depth is squeezed toward +1. The game multiplies this matrix and the camera matrix into one (SetCameraTransform) and loads the result once, so OpenGL applies a single matrix to every corner. Here the two are kept apart to show what each does.";
+  if(sh===3&&!P.ortho&&P.zb&&ALG) return "PerspectiveProjection makes four numbers; the hardware then divides x, y and z by the fourth. The game multiplies this matrix and the camera matrix into one (SetCameraTransform). On day 375 the shader keeps x, y and w, but takes the depth from the corner lifted by ZBias: 0 for a card's bottom corners, half its height for the top ones.";
+  if(sh===3&&!P.ortho&&!P.zb) return "PerspectiveProjection makes four numbers; the hardware then divides x, y and z by the fourth. The frustum becomes the cube [−1, 1]³ and far things shrink toward the middle. Depth is squeezed toward +1. The game multiplies this matrix and the camera matrix into one (SetCameraTransform) and loads the result, so OpenGL applies a single matrix to every corner. Here the two are kept apart to show what each does.";
   return ((sh===3&&P.ortho)?STEP3O:STEP[sh]).why;
 }
 const STEP3O={h:"Projection (orthographic), then divide by w",why:"The orthographic matrix only scales and shifts. Its last row is (0, 0, 0, 1), so w stays 1 and the divide changes nothing. The frustum is a box, so it becomes the cube by a plain stretch, and things do not shrink with distance."};
@@ -403,16 +404,16 @@ const HINT=["Seen front-on. Drag to turn the card, use the mouse wheel to zoom."
  "Seen from the side. The small rectangle in front of the camera is the screen it draws on.",
  "You are looking through the camera. Drag to step out and look at the camera itself: the rectangle in front of it shows the picture it makes.",
  "Drag to look at the cube from other sides. The picture on its near face is what ends up on the screen.","The box is the window: 1280 pixels wide, 720 high, and its third axis is depth, from 0 (near plane) to 1 (far plane). Dashed line: the ring's depth, carried to the depth ruler.","The finished picture. Depth is not drawn: it went to the depth buffer. What is left is where the card's pixels land on the screen and what colour each gets."];
-const NOTE3O=["x is scaled by the size factor (c here)","y is scaled by b times that","z becomes d·z + e, the depth the buffer holds","the row is (0 0 0 1): w stays 1, so there is nothing to divide by"];
+const NOTE3O=[`x is scaled by the size factor k (${KS}·c here)`,"y is scaled by b times that","z becomes d·z + e: the depth, from −1 at the near plane to 1 at the far plane","the row is (0 0 0 1): w stays 1, so there is nothing to divide by"];
 const NOTE={
- 1:["Where the corner lands left–right in the world: its x is carried along the card's x axis, its z along the up axis, and the origin's x is added once (the 1 in the vector makes the last column count once)","Where the corner lands in depth (away from the viewer) in the world. The same sum with the second row: the card leans back, so its up axis carries its top corners away from the viewer","Where the corner lands in height. The card's up axis carries its z, a little less than straight up because it leans; the origin is on the ground, so it adds 0","The last row is (0 0 0 1): it keeps the fourth number at 1 so the next matrix can still move the point"],
- 2:["row 1 is the camera's X axis in world coordinates: how far p is from the camera along it","row 2 is the camera's Y axis (up on the screen)","row 3 is the camera's Z axis, pointing back to the viewer, so things in front get a negative z","keeps the fourth number at 1"],
- 3:["x is scaled by a·c (a = 1)","y is scaled by b·c (b = width ÷ height)","z becomes d·z + e; the plain depth; the shader replaces it for corners with a ZBias (move off the row to see how)","w becomes −z, the distance in front of the camera. This one row makes it a perspective divide"],
+ 1:["Where the corner lands left–right in the world: its x is carried along the card's x axis, its z along the up axis, and the origin's x is added once (the 1 in the vector makes the last column count once)","Where the corner lands in depth (away from the viewer) in the world. The same sum with the second row: the card leans back, so its up axis carries its top corners away from the viewer","Where the corner lands in height. The card's up axis carries its z, less than its full height because the card leans; the origin's height is added last (0 on the ground)","The last row is (0 0 0 1): it keeps the fourth number at 1 so the next matrix can still move the point"],
+ 2:["row 1 is the camera's X axis in world coordinates: how far the point is from the camera along it","row 2 is the camera's Y axis (up on the screen)","row 3 is the camera's Z axis, pointing back to the viewer, so things in front get a negative z","keeps the fourth number at 1"],
+ 3:["x is scaled by a·c (a = 1)","y is scaled by b·c (b = width ÷ height)","z becomes d·z + e; divided by w that is the plain depth; the shader replaces it for corners with a ZBias (move off the row to see how)","w becomes −z, the distance in front of the camera. This one row makes it a perspective divide"],
  4:["x_w = (x/w + 1) · W/2","y_w = (y/w + 1) · H/2","depth = (z/w + 1) / 2: the number stored in the depth buffer, 0 at the near plane and 1 at the far plane","keeps the fourth number at 1"],
 };
 /* the vertex shader of day 375: z is taken from the corner lifted by ZBias (0.5 x the card's height for the top corners), x, y and w from the corner itself */
 function biasInfo(){
-  const m1=M1(),FC=mul(Fm(),Cm()),hv=mv(m1,[HERO.h,0,0,0]),Hw=Math.hypot(hv[0],hv[1],hv[2]);
+  const m1=M1(),FC=mul(Fm(),Cm()),Hw=HERO.h*P.mscale;                                     // Height is a number of its own in the code: changing the axes does not change it
   return HERO.corners.map((c,i)=>{
     const b=(P.zb&&i>=2)?.5*Hw:0,pw=mv(m1,[c[0],c[1],c[2],1]),a=mv(FC,pw),l=mv(FC,[pw[0],pw[1],pw[2]+b,pw[3]]);
     if(!b||!(Math.abs(l[3])>1e-9))return {b,dz:0,lz:a[2],lw:a[3],mz:a[2]};
@@ -435,11 +436,84 @@ function path(sh){
   [...$("path").children].forEach((b,i)=>{
     b.classList.toggle("on",i===sh);
     if(i<5){[...b.querySelectorAll("b")].forEach((e,k)=>{const t=now.v[i][k]||"";if(e.textContent!==t)e.textContent=t;e.classList.toggle("ch",t!==(was.v[i][k]||""));});return;}
-    const e=b.querySelector(".px"),t=now.ok?`pixel<br><b>${Math.round(now.px[0])}, ${Math.round(now.px[1])}</b>`:`<b>cut off</b><br>outside the cube`;
-    if(e.dataset.t!==t){e.dataset.t=t;e.innerHTML=t;}e.classList.toggle("ch",now.ok!==was.ok||[0,1].some(k=>Math.round(now.px[k])!==Math.round(was.px[k])));
+    const e=b.querySelector(".px"),t=now.ok?`pixel<br><b>${Math.floor(now.px[0])}, ${Math.floor(now.px[1])}</b>`:`<b>cut off</b><br>outside the cube`;
+    if(e.dataset.t!==t){e.dataset.t=t;e.innerHTML=t;}e.classList.toggle("ch",now.ok!==was.ok||[0,1].some(k=>Math.floor(now.px[k])!==Math.floor(was.px[k])));
   });
 }
 $("path").onclick=e=>{const b=e.target.closest("[data-p]");if(b)goTo(+b.dataset.p,900);};
+/* ---- the matrix in letters: the same entries, written with the names they are worked out from ----
+   m: the entry as it is shown in the matrix; x: the same entry written out further, for the line under the matrix;
+   leg: what the letters stand for, [letter, meaning, value]. X, Y, Z, P, a, b, c, d, e, n, f are the names in the game's code. */
+let ALG=false;
+const it=(l,s)=>`<i>${l}</i>${s?`<sub>${s}</sub>`:""}`, frac=(a,b)=>`<span class="fr"><span>${a}</span><span>${b}</span></span>`;
+const minus=s=>s.replace(/^-/,"−"), num=v=>minus(fmt(v)), vecv=v=>`(${v.map(num).join(", ")})`;
+const symb=s=>s==="1"||s==="depth"?s:s.replace(/([xyzw])(?:_(\w+))?/g,(m,l,k)=>it(l,k));      // x_world -> x with a small "world"
+const AX=["x","y","z"];
+function letters(jj){
+  const al=it("α"),ph=it("φ"),th=it("θ"),s=it("s"),deg=v=>num(v).replace(/\.?0+$/,"")+"°",Z="0",O="1";
+  if(jj===1){
+    const M=withCode(M1),t=`(${ph} + ${th})`,up=P.zb?`0.2 + 0.8·cos ${al}`:`cos ${al}`,col=c=>[0,1,2].map(r=>M[r*4+c]/P.mscale);
+    const U=[`cos${t}`,`sin${t}`,Z],N=[`−cos ${al}·sin${t}`,`cos ${al}·cos${t}`,`−sin ${al}`],V=[`−sin ${al}·sin${t}`,`sin ${al}·cos${t}`,up],m=[],x=[];
+    AX.forEach((a,r)=>{m.push(`${s}·${it("U",a)}`,`${s}·${it("N",a)}`,`${s}·${it("V",a)}`,it("O",a));
+      const e=k=>k===Z?Z:/^0\.2/.test(k)?`${s}·(${k})`:k[0]==="−"?`−${s}·${k.slice(1)}`:`${s}·${k}`;x.push(e(U[r]),e(N[r]),e(V[r]),"");});
+    return {m:[...m,Z,Z,Z,O],x:[...x,"","","",""],leg:[
+      [it("U"),"the card’s x axis",vecv(col(0)),`(${U.join(", ")})`],[it("V"),"its up axis",vecv(col(2)),`(${V.join(", ")})`],
+      [it("N"),`through the card, front to back, always times ${it("y")} = 0`,vecv(col(1))],[it("O"),"the card’s origin",vecv([M[3],M[7],M[11]])],
+      [s,"scale of the card",num(P.mscale)],[th,"turn of the card",deg(P.myaw)],[`${ph}, ${al}`,"turn and tilt of the camera",`${deg(P.cyaw)}, ${deg(P.pitch)}`]]};
+  }
+  if(jj===2){
+    const q=pose(P.pitch,P.cyaw,[0,0,0]),p=camPos(),m=[],x=[],R=[["X",[`cos ${ph}`,`sin ${ph}`,Z],q.X],["Y",[`−sin ${al}·sin ${ph}`,`sin ${al}·cos ${ph}`,`cos ${al}`],q.Y],["Z",[`cos ${al}·sin ${ph}`,`−cos ${al}·cos ${ph}`,`sin ${al}`],q.Z]];
+    R.forEach(([n,e])=>{AX.forEach((a,c)=>{m.push(it(n,a));x.push(e[c]);});m.push(`−${it(n)}·${it("P")}`);x.push(`−(${AX.map(a=>it(n,a)+"·"+it("P",a)).join(" + ")})`);});
+    return {m:[...m,Z,Z,Z,O],x:[...x,"","","",""],leg:[
+      ...R.map(([n,e,v],i)=>[it(n),["the camera’s right","the camera’s up","the camera’s back"][i],vecv(v),`(${e.join(", ")})`]),
+      [it("P"),"where the camera is",vecv(p),`(0, 3, 0) + ${it("r")}·${it("Z")}`],[ph,"turn of the camera",deg(P.cyaw)],[al,"tilt below the horizontal; the code’s pitch is 90° − "+al,deg(P.pitch)],[it("r"),"distance from (0, 3, 0), the point it looks at",num(P.dist)]]};
+  }
+  if(jj===3){
+    const F=withCode(Fm),n=it("n"),f=it("f"),c=it("c"),b=it("b"),d=it("d"),e=it("e"),k=it("k"),a=it("a"),nf=`${n} − ${f}`,o=P.ortho;
+    const D=o?["2",nf]:[`${n} + ${f}`,nf],E=o?[`${n} + ${f}`,nf]:[`2·${f}·${n}`,nf],sl=q=>(q[0].length>1&&q[0].includes(" ")?`(${q[0]})`:q[0])+` ÷ (${q[1]})`;
+    return {m:o?[k,Z,Z,Z, Z,`${b}·${k}`,Z,Z, Z,Z,d,e, Z,Z,Z,O]:[`${a}·${c}`,Z,Z,Z, Z,`${b}·${c}`,Z,Z, Z,Z,d,e, Z,Z,"−1",Z],
+      x:["","","","","","","","","","",sl(D),sl(E),"","","",""],leg:[
+      o?[k,`${KS}·${c}, the size of the view, chosen for this picture (1 in the code)`,num(F[0])]:[a,"1 in the code","1"],
+      [b,"width ÷ height of the window",num(ASPECT)],...(o?[]:[[c,"focal length",num(P.focal)]]),
+      [d,frac(...D),num(F[10])],[e,frac(...E),num(F[11])],[`${n}, ${f}`,"distance of the near and the far plane",`${num(P.n)}, ${num(P.f)}`]]};
+  }
+  const W=it("W"),H=it("H"),h2=frac("1","2");
+  return {m:[`${W}/2`,Z,Z,`${W}/2`, Z,`${H}/2`,Z,`${H}/2`, Z,Z,h2,h2, Z,Z,Z,O],x:new Array(16).fill(""),leg:[
+    [W,"width of the window in pixels",String(WINW)],[H,"height of the window in pixels",String(WINH)],[h2,"brings the depth from −1 … 1 to 0 … 1 (glDepthRange, left at its default)","0.500"]]};
+}
+/* the entries as shown now: a letter where the number is the one the letters give, the number where the reader has changed it */
+function algNow(){
+  const jj=panelState.jj,ed=panelState.edit,M=panelState.M,L=letters(jj),code=withCode(()=>matOf[ed]()),own=M.map((v,i)=>Math.abs(v-code[i])>1e-9);
+  const m=M.map((v,i)=>own[i]?num(v):L.m[i]),w=Math.abs(panelState.vin[3]-1)<1e-9,x=[0,1,2,3].map(c=>c<3?symb(IN[jj][c]):w?"1":symb(jj===4?"w":OUT[jj-1][3]));
+  const prod=(r,c)=>{const e=m[r*4+c],k=x[c];if(e==="0"||(own[r*4+c]&&M[r*4+c]===0))return "0";if(k==="1")return e;if(e==="1")return k;if(e==="−1")return "−"+k;
+    return (/\/2$|·<i>P<\/i>$/.test(e)?`(${e})`:e)+"·"+k;};
+  const row=r=>{let h="";for(let c=0;c<4;c++){const p=prod(r,c);if(p==="0")continue;h+=!h?p:p[0]==="−"?` − ${p.slice(1)}`:` + ${p}`;}return h||"0";};
+  return {L,m,own,x,prod,row,out:[0,1,2,3].map(r=>jj===4&&r===3?"1":symb(OUT[jj][r]))};
+}
+/* the four rows as equations; shown while no row is hovered */
+function algRows(){const A=algNow();return `<div class="aeq"><span class="jn">the product, row by row:</span>${[0,1,2,3].map(r=>`<div>${A.out[r]==="1"?"":A.out[r]+" = "}${A.row(r)}</div>`).join("")}</div>`;}
+/* the letters with their meaning and value, below them the divide */
+function algLegend(N){
+  const A=algNow(),jj=panelState.jj;
+  let h=`<div class="leg">${A.L.leg.map(([l,t,v,f])=>`<b>${l}</b><span class="t">${t}</span><span class="v">${v}</span>${f?`<span class="fx">= ${f}</span>`:""}`).join("")}</div>`;
+  if(jj===3){
+    const den=A.row(3),q=r=>den==="1"?A.row(r):frac(A.row(r),den),lift=P.zb&&!!N.bi.b;
+    h+=`<div class="adiv"><span class="jn">after the divide by ${symb("w_c")}${den==="1"?" = 1":""}:</span><div>${it("x")}/${it("w")} = ${q(0)}</div><div>${it("y")}/${it("w")} = ${q(1)}</div><div>${it("z")}/${it("w")} = ${lift?frac(it("z","lifted"),it("w","lifted")):q(2)}</div></div>`;
+    h+=`<div class="jn">${lift?`ModifiedZ = (${symb("w_c")} ÷ ${it("w","lifted")})·${it("z","lifted")}, so the divide by ${symb("w_c")} leaves the depth of the corner lifted by ZBias.`
+      :OV.F||Math.abs(panelState.vin[3]-1)>1e-9?"":`${symb("z_camera")} = −${it("n")} gives −1, the near face of the cube; ${symb("z_camera")} = −${it("f")} gives 1, the far face.`}</div>`;
+  }
+  if(jj===4&&!OV.V)h+=`<div class="adiv"><div>${symb("x_w")} = (${symb("x/w")} + 1)·${it("W")}/2</div><div>${symb("y_w")} = (${symb("y/w")} + 1)·${it("H")}/2</div><div>depth = (${symb("z/w")} + 1)/2</div></div>`;
+  return h;
+}
+function put(el,h){if(el.dataset.h!==h||!el.firstChild){el.dataset.h=h;el.innerHTML=h;}}
+function drawLetters(){                                                    // the layer of letters over the number fields; the field being typed in keeps its number
+  const A=algNow(),f=document.activeElement;
+  [...$("alg").children].forEach((e,i)=>{const t=f&&f.matches("#j_mm input")&&+f.dataset.i===i?"":A.m[i];put(e,t||" ");e.className=A.own[i]?"own":t==="0"?"nul":"";});
+  [...$("vin").children].forEach((e,i)=>{e.innerHTML=A.x[i];});
+  [...$("vout").children].forEach((e,i)=>{if(rowAnim&&i===hoverRow)return;e.innerHTML=A.out[i];});
+}
+function setAlg(on){ALG=on;HOST.classList.toggle("alg",on);algB.forEach((b,i)=>b.classList.toggle("on",(i===1)===on));const r=hoverRow;stopRow();$("calc").innerHTML="";delete $("rd").dataset.h;panel();if(r>=0)startRow(r);}
+
 let curJ=-1,hotKey="",builtKey=null;
 const PREV={};
 /* a value that just changed lights up and fades, in the matrix and in both vectors */
@@ -457,7 +531,7 @@ function panel(){
   else if(jj===4){M=N.Vp;vin=N.p3n;vout=[N.p4[0],N.p4[1],N.p4[2],1];nin="cube (x/w, y/w, z/w, 1)";nout="window px, depth";edit="V";}
   else {M=null;}
   $("calc").classList.toggle("off",jj===5);
-  if(!rowAnim&&jj<5&&!$("calc").firstChild)$("calc").innerHTML=`<span>Hover a row of the matrix: it is multiplied out here, entry by entry.</span>`;
+  if(!ALG&&!rowAnim&&jj<5&&!$("calc").firstChild)$("calc").innerHTML=`<span>Hover a row of the matrix: it is multiplied out here, entry by entry.</span>`;
   const eq=$("eq");eq.classList.toggle("eqtext",jj===5);if(jj===5)eq.classList.remove("hascols");
   if(jj===5){hoverI=-1;eq.innerHTML=`<div class="small">Each covered pixel gets its colour from the card's picture. The pixel's depth <b>${fmt(N.p4[2])}</b> is compared with what the depth buffer already holds there; the picture keeps x_w = <b>${fmt(N.p4[0])}</b> and y_w = <b>${fmt(N.p4[1])}</b> (pixels).</div>`;
     $("rd").innerHTML="";builtKey=null;}
@@ -465,7 +539,7 @@ function panel(){
     const key=jj+":"+edit;
     if(builtKey!==key){
       stopRow();buildPanel();builtKey=key;PREV.M=null;if(!grab)hoverI=-1;
-      let h=`<div class="mat" id="j_mm">`;for(let i=0;i<16;i++)h+=locked(edit,i)?`<span data-i="${i}" data-row="${i>>2}"></span>`:`<input type="text" autocomplete="off" spellcheck="false" aria-label="row ${(i>>2)+1}, column ${i%4+1}" data-i="${i}" data-row="${i>>2}">`;h+=`</div><div class="jscr" id="j_scr"><i></i><i></i></div>`;
+      let h=`<div class="mat" id="j_mm">`;for(let i=0;i<16;i++)h+=locked(edit,i)?`<span data-i="${i}" data-row="${i>>2}"></span>`:`<input type="text" autocomplete="off" spellcheck="false" aria-label="row ${(i>>2)+1}, column ${i%4+1}" data-i="${i}" data-row="${i>>2}">`;h+=`</div><div class="malg" id="j_alg" aria-hidden="true">${"<span></span>".repeat(16)}</div><div class="jscr" id="j_scr"><i></i><i></i></div>`;
       $("mwrap").innerHTML=`<div class="mcols" id="j_mcols"></div>`+h;
       $("vin").innerHTML=[0,1,2,3].map(i=>`<span data-r="${i}"></span>`).join("");$("vout").innerHTML=[0,1,2,3].map(i=>`<span data-r="${i}"></span>`).join("");
     }
@@ -477,14 +551,16 @@ function panel(){
     [...$("vin").children].forEach((e,i)=>{e.textContent=is[i];if(same&&PREV.i[i]!==is[i])flash(e);});
     [...$("vout").children].forEach((e,i)=>{if(rowAnim&&i===hoverRow)return;e.textContent=os[i];if(same&&PREV.o[i]!==os[i])flash(e);});
     PREV.jj=jj;PREV.M=ms;PREV.i=is;PREV.o=os;
-    if(rowAnim){}
+    panelState.M=M;panelState.vin=vin;panelState.vout=vout;panelState.jj=jj;panelState.edit=edit;
+    if(ALG){drawLetters();put($("rd"),algLegend(N));if(!rowAnim)put($("calc"),algRows());}
+    else if(rowAnim){}
     else if(jj===3){const w=N.p3[3];const bi=N.bi,zs=bi.b?`<span class="jn">the shader replaces z (ZBias = ${fmt(bi.b)}, half the card's height):</span><br>lifted corner: z = ${fmt(bi.lz)}, w = ${fmt(bi.lw)}<br>ModifiedZ = (${fmt(w)} ÷ ${fmt(bi.lw)}) · ${fmt(bi.lz)} = <b>${fmt(bi.mz)}</b> instead of ${fmt(N.p3[2])}<br>gl_Position = (${fmt(N.p3[0])}, ${fmt(N.p3[1])}, ${fmt(bi.mz)}, ${fmt(w)})<br>`:(P.zb?`<span class="jn">ZBias is 0 for this corner: z stays ${fmt(N.p3[2])}.</span><br>`:`<span class="jn">There is no z bias on day 366: z stays ${fmt(N.p3[2])}.</span><br>`);
       $("rd").innerHTML=zs+`<span class="jn">divide by w = ${fmt(w)}:</span> (${fmt(N.p3s[0]/w)}, ${fmt(N.p3s[1]/w)}, ${fmt(N.p3s[2]/w)})<br><span class="jn">${inCube(N)?"inside the cube: drawn":"outside the cube: clipped"}</span>`;}
     else if(jj===4&&OV.V){const cb=N.p3n,V=N.Vp;$("rd").innerHTML=`<span class="jn">worked out for the followed corner:</span><br>x_w = ${fmt(V[0])} × ${fmt(cb[0])} + ${fmt(V[3])} = <b>${fmt(N.p4[0])}</b> px from the left<br>y_w = ${fmt(V[5])} × ${fmt(cb[1])} + ${fmt(V[7])} = <b>${fmt(N.p4[1])}</b> px from the bottom<br>depth = ${fmt(V[10])} × ${fmt(cb[2])} + ${fmt(V[11])} = <b>${fmt(N.p4[2])}</b>`;}
     else if(jj===4){const cb=N.p3n;panelState.rd=`<span class="jn">worked out for the followed corner:</span><br>x_w = (${fmt(cb[0])} + 1) ÷ 2 × 1280 = <b>${fmt(N.p4[0])}</b> px from the left<br>y_w = (${fmt(cb[1])} + 1) ÷ 2 × 720 = <b>${fmt(N.p4[1])}</b> px from the bottom<br>depth = (${fmt(cb[2])} + 1) ÷ 2 = <b>${fmt(N.p4[2])}</b><br><span class="jn">depth is not a place on the screen: it is the number stored in the depth buffer (0 = near plane, 1 = far plane). Hover a row for more.</span>`;$("rd").innerHTML=panelState.rd;}
     else $("rd").innerHTML=`<span class="jn">Hover a row of the matrix.</span>`;
-    panelState.M=M;panelState.vin=vin;panelState.vout=vout;panelState.jj=jj;panelState.edit=edit;
   }
+  $("amode").style.visibility=jj===5?"hidden":"visible";
   curJ=jj;
   path(sh);$("ent").classList.toggle("off",jj===5);if(jj<5)tellEntry();
   if(grab&&grab.on)drawRow(hoverRow,10,true);
@@ -496,11 +572,11 @@ const panelState={};
 const CODE={
  366:{1:{mat:[["jr366_pushbitmap","13,20-21","PushBitmap"],["jr366_corners","1-3,18-21","corners"]]},
   2:{mat:[["camtrans366","6-7","CameraTransform"]]},
-  3:{mat:[["persp366","4-6,23-26","PerspectiveProjection"],["setcam366","18-19,28","SetCameraTransform"],["loadproj366","2-3","glLoadMatrixf"]]},
+  3:{mat:[["persp366","4-6,8-9,13-14,23-26","PerspectiveProjection"],["setcam366","18-19,28","SetCameraTransform"],["loadproj366","2-3","glLoadMatrixf"]]},
   4:{mat:[["jr366_viewport","9,13","glViewport"]]}},
  375:{1:{mat:[["jr_pushbitmap","2,28-31","PushBitmap"]]},
   2:{mat:[["jr_cameratransform","8-11","CameraTransform"]]},
-  3:{mat:[["jr_perspective","17-21","PerspectiveProjection"],["jr_setcamera","22-24","SetCameraTransform"]],out:[["jr_shader","24-25,27,29","gl_Position"]]},
+  3:{mat:[["jr_perspective","4-6,8-9,12-13,18-21","PerspectiveProjection"],["jr_setcamera","22-24","SetCameraTransform"]],out:[["jr_shader","24-25,27,29","gl_Position"]]},
   4:{mat:[["jr_viewport1","","glViewport"],["jr_viewport2","","glViewport"]]}},
 };
 const ORTHO=["jr_orthographic","","OrthographicProjection"];
@@ -514,7 +590,7 @@ function setCode(jj){
   $("eq").classList.toggle("hascols",jj===1);
   const colL=(t,h,tip,h366)=>`<span class="cn cref" tabindex="0" data-snip="${P.zb?"jr_pushbitmap":"jr366_pushbitmap"}" data-hl="${P.zb?h:h366}" title="${tip}">${t}</span>`;
   $("mcols").innerHTML=jj===1?colL("x axis","4,16,30-31","Where the card's x direction ends up in the world, as a unit step. In the game this is XAxis, but XAxis already includes the width: XAxis = width × this column.","15,20")
-    +`<span title="y points out of the card and every corner has y = 0, so this column changes nothing">flat</span>`
+    +`<span title="y runs through the card from front to back and every corner has y = 0, so this column changes nothing">flat</span>`
     +colL("up axis","5,17-18,29,31","Where the card's z direction ends up in the world. It comes from the camera’s up axis. In the game this is YAxis, which already includes the height: YAxis = height × this column.","16,21")
     +colL("origin","1,28-31","Where the card's origin (bottom centre) ends up in the world. The game's base point is the bottom-left corner: origin − XAxis ÷ 2.","13"):"";$("cin").innerHTML=mk(c.in);$("cout").innerHTML=mk(c.out);
   document.querySelectorAll("#j_eq .cref[data-snip]").forEach(el=>{
@@ -580,7 +656,7 @@ $("side").addEventListener("keydown",e=>{
   if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
   const i=+el.dataset.i,ed=panelState.edit;setEntry(ed,i,matOf[ed]()[i]+(e.key==="ArrowUp"?1:-1)*unit(ed,i)*(e.shiftKey?.1:1));el.value=fmt(matOf[ed]()[i]);
 });
-$("side").addEventListener("focusin",e=>{const el=e.target.closest("#j_mm input");if(el){hoverI=+el.dataset.i;markEntry(el);tellEntry();}});
+$("side").addEventListener("focusin",e=>{const el=e.target.closest("#j_mm input");if(el){hoverI=+el.dataset.i;markEntry(el);tellEntry();if(ALG)drawLetters();}});
 $("side").addEventListener("focusout",e=>{if(e.target.closest("#j_mm input"))panel();});
 $("side").addEventListener("click",e=>{if(e.target.id!=="j_undo")return;const k=panelState.edit;OV[k]=null;EDS[k].clear();worldChanged();panel();});
 
@@ -624,7 +700,7 @@ function meaning(jj,r,c){
       if(c<2)return "Makes the depth depend on the place in the picture, which itself stays the same. "+ud(`the depth grows toward the ${c?"top":"right"}`,`it grows toward the ${c?"bottom":"left"}`);
       return `Called ${c===2?"d":"e"} in the code; d and e together put the near plane at −1 and the far plane at 1. `+(c===2?ud("every depth moves toward the near plane","it moves toward the far plane"):ud("every depth moves toward the far plane","it moves toward the near plane"))+" The place on the screen stays the same; what leaves −1 to 1 is cut off.";
     }
-    if(c<2)return `w then differs from ${c?"bottom to top":"left to right"}, as if the camera were tilted. `+ud(`the picture narrows toward the ${c?"top":"right"}`,`it narrows toward the ${c?"bottom":"left"}`);
+    if(c<2)return `w then differs from ${c?"bottom to top":"left to right"}, as if the camera were ${c?"tilted":"turned"}. `+ud(`the picture narrows toward the ${c?"top":"right"}`,`it narrows toward the ${c?"bottom":"left"}`);
     if(c===2)return o?"At 0 the distance does not count: that is the orthographic projection. "+ud("far things come out larger","they come out smaller, as in perspective")
       :"This entry makes the perspective: w is the distance in front of the camera. "+ud("w shrinks and everything gets larger, until at 0 there is nothing to divide by","w grows and everything gets smaller");
     return o?"w is this number for every point, and x, y and z are divided by it. "+ud("the whole picture gets smaller","it gets larger"):"Added to every w. "+ud("the picture gets smaller and the distance counts less, a flatter perspective","it gets larger and the distance counts more");
@@ -637,10 +713,12 @@ function meaning(jj,r,c){
 }
 function tellEntry(){
   const box=$("ent"),jj=panelState.jj,i=hoverI;if(!box||!panelState.M)return;
-  let h=`<span class="jn"><b class="arr">↔</b> Drag a number left or right to change it, or click it to type. Shift makes the steps smaller.</span>`;
+  let h=`<span class="jn"><b class="arr">↔</b> Drag ${ALG?"an entry":"a number"} left or right to change it, or click it to type. Shift makes the steps smaller.${ALG?" A changed entry shows its number instead of its letters.":""}</span>`;
   if(i>=0&&jj<5){
     const r=i>>2,c=i&3,M=panelState.M,v=fmt(M[i]),ed=panelState.edit,was=fmt(withCode(()=>matOf[ed]())[i]);
     h=`<b>Row ${r+1}, column ${c+1}</b> <span class="jn">${r===3&&jj===4?"":c<3?`${v} × ${IN[jj][c]} goes into ${OUT[jj][r]}`:`${v} is added to ${OUT[jj][r]}`}</span>${was!==v?` <span class="was">was ${was}</span>`:""}<br>${meaning(jj,r,c)||""}`;
+    if(ALG){const L=letters(jj),own=was!==v,f=L.m[i],k=[f,L.x[i],minus(was)].filter((q,n)=>q&&(n===0||q!==f)).join(" = ");
+      h=`<b>Row ${r+1}, column ${c+1}</b> <span class="alf">${own?`<span class="was">${minus(v)}</span> instead of ${k}`:k}</span><br>${meaning(jj,r,c)||""}`;}
     if(c<3&&!(jj===1&&c===1)&&!locked(ed,i)&&Math.abs(panelState.vin[c])<5e-4)h+=` <span class="jn">For the followed corner ${IN[jj][c]} is 0, so this corner does not move${jj===1&&c===2?"; follow a top corner to see its numbers change":""}.</span>`;
   }
   if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}
@@ -653,7 +731,7 @@ function stopRow(){
   if(rowAnim){clearTimeout(rowAnim.t);rowAnim=null;}
   hoverRow=-1;if($("calc"))$("calc").textContent="";$("rd").style.minHeight="";
   document.querySelectorAll("#j_side .hot,#j_side .rdc,#j_side .wrc,#j_side .part").forEach(x=>x.classList.remove("hot","rdc","wrc","part"));
-  if(panelState.vout&&$("vout"))[...$("vout").children].forEach((e,i)=>{e.textContent=fmt(panelState.vout[i]);});
+  if(panelState.vout&&$("vout")){const A=ALG&&algNow();[...$("vout").children].forEach((e,i)=>{if(A)e.innerHTML=A.out[i];else e.textContent=fmt(panelState.vout[i]);});}
 }
 function markRow(row){document.querySelectorAll(`#j_mm [data-row="${row}"]`).forEach(x=>x.classList.add("hot"));$("vout").children[row].classList.add("hot");}
 /* states: 0 nothing; for each entry j: 1+2j = both operands read and the × flashes, 2+2j = the product written
@@ -669,17 +747,19 @@ function drawRow(row,s,live){
   const prod=[0,1,2,3].map(j=>M[row*4+j]*vin[j]),total=vout[row];
   const out=$("vout").children[row];                  // keeps its dot until the sum is written into it
   out.classList.toggle("part",s<LAST);out.classList.toggle("wrc",s===LAST);
-  out.textContent=s<LAST?"·":fmt(total);
+  const A=ALG&&algNow();
+  if(A&&s>=LAST)out.innerHTML=A.out[row];else out.textContent=s<LAST?"·":fmt(total);
   if(s===LAST&&!live)flash(out);
   const nm=((NAMES[panelState.jj]||[])[row]||"").split(" ")[0],fl=live?"":" fl";
   let h=`<span class="jn">row ${row+1} of the matrix, read entry by entry against the vector:</span><div class="dot">`;
   for(let j=0;j<4;j++){
     const reading=live?j===cur:s===1+2*j,writing=!live&&s===2+2*j,shown=s>=2+2*j;
     const w=s<1+2*j?" wait":"";                      // rows not reached yet are dimmed
-    h+=`<span class="${reading?"rdc":""}${w}">${fmt(M[row*4+j])}</span><span class="t op${reading?fl:""}${w}">×</span><span class="${reading?"rdc":""}${w}">${fmt(vin[j])}</span><span class="t${w}">=</span>`
-      +`<span class="${writing?"wrc fl":""}${s===9||(live&&reading)?" rdc":""}${shown?"":" ghost"}">${fmt(prod[j])}</span>`
+    h+=`<span class="${reading?"rdc":""}${w}">${A?A.m[row*4+j]:fmt(M[row*4+j])}</span><span class="t op${reading?fl:""}${w}">×</span><span class="${reading?"rdc":""}${w}">${A?A.x[j]:fmt(vin[j])}</span><span class="t${w}">=</span>`
+      +`<span class="${writing?"wrc fl":""}${s===9||(live&&reading)?" rdc":""}${shown?"":" ghost"}">${A?A.prod(row,j):fmt(prod[j])}</span>`
       +`<span class="t op${s===9&&j>0?" fl":""}${j>0&&shown?"":" ghost"}">+</span>`;
   }
+  if(A){$("calc").innerHTML=h+`<i class="rule"></i></div><div class="asum${s>=10?"":" ghost"}">${A.out[row]==="1"?"":A.out[row]+" = "}${A.row(row)} <span class="jn">= ${num(total)} for this corner</span></div>`;delete $("calc").dataset.h;return;}
   h+=`<i class="rule"></i><span class="t lab">${nm} =</span><span class="${s===10?"wrc"+fl:""}${s>=10?"":" ghost"}">${fmt(total)}</span><span class="t ghost">+</span></div>`;
   $("calc").innerHTML=h;
   if(panelState.jj===4&&OV.V&&row<3)$("rd").innerHTML=`<span class="jn">${OUT[4][row]} = ${fmt(M[row*5])} × ${IN[4][row]} + ${fmt(M[row*4+3])}</span>`;
@@ -704,8 +784,8 @@ $("side").addEventListener("mouseleave",leaveSide);
 
 /* ================= controls, stage bar, animation ================= */
 const SL=[
- ["Card","myaw","turn",-180,180,1,"°",1],["Card","mscale","scale",.4,2,.05,"×",1],["Card","mx","position x",-3,3,.1,"",1],["Card","my","position y",1,7,.1,"",1],
- ["Camera","pitch","tilt",15,85,1,"°",2],["Camera","cyaw","turn",-40,40,1,"°",2],["Camera","dist","distance",3,12,.1,"",2],
+ ["Card","myaw","turn<i class=\"gl\"> θ</i>",-180,180,1,"°",1],["Card","mscale","scale<i class=\"gl\"> s</i>",.4,2,.05,"×",1],["Card","mx","position x",-3,3,.1,"",1],["Card","my","position y",1,7,.1,"",1],
+ ["Camera","pitch","tilt<i class=\"gl\"> α</i>",15,85,1,"°",2],["Camera","cyaw","turn<i class=\"gl\"> φ</i>",-40,40,1,"°",2],["Camera","dist","distance<i class=\"gl\"> r</i>",3,12,.1,"",2],
  ["Lens","focal","focal length c",.6,3,.05,"",3],["Lens","n","near n",.3,5,.1,"",3],["Lens","f","far f",6,60,1,"",3],
 ];
 const groups={};
@@ -721,7 +801,7 @@ const reset=document.createElement("button");reset.textContent="Reset";reset.sty
 reset.onclick=()=>{Object.assign(P,P0);syncProj();OV.M1=OV.C=OV.F=OV.V=null;Object.values(EDS).forEach(s=>s.clear());document.querySelectorAll("#j_ctl input").forEach((el,k)=>{el.value=P[SL[k][1]];el.dispatchEvent(new Event("input"));});};
 groups.Lens.appendChild(reset);
 const casey=document.createElement("button");casey.textContent="Casey's near and far (0.1, 100)";casey.style.cssText="margin:6px 0 0 6px";
-casey.onclick=()=>{P.n=.1;P.f=100;OV.F=null;document.querySelectorAll("#j_ctl input").forEach((el,k)=>{const key=SL[k][1];if(key==="n"||key==="f"){el.value=P[key];}});worldChanged();panel();};
+casey.onclick=()=>{P.n=.1;P.f=100;OV.F=null;EDS.F.clear();document.querySelectorAll("#j_ctl input").forEach((el,k)=>{const key=SL[k][1];if(key==="n"||key==="f"){el.value=P[key];}});worldChanged();panel();};
 groups.Lens.appendChild(casey);
 function worldChanged(){buildWorld();mark();}
 const SBN=["Model","World","Camera","Clip → cube","Window","Screen"];
@@ -752,6 +832,8 @@ playB.onclick=async()=>{
 $("scrub").addEventListener("input",e=>{token++;playing=false;playB.textContent="▶ Play the journey";setT(+e.target.value);});
 /* corner picker */
 ["bottom left","bottom right","top right","top left"].forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{sel=i;document.querySelectorAll("#j_pick button").forEach((x,k)=>x.classList.toggle("on",k===i));panel();mark();};if(i===0)b.className="on";$("pick").appendChild(b);});
+/* the switch: the matrix in numbers or in letters */
+const algB=["numbers","algebra"].map((n,i)=>{const b=document.createElement("button");b.type="button";b.textContent=n;b.onclick=()=>setAlg(i===1);if(!i)b.className="on";$("amode").appendChild(b);return b;});
 /* the link in the day 375 text: show the projection step of the top left corner with that day's code */
 document.querySelectorAll("[data-journey='375']").forEach(a=>a.addEventListener("click",()=>{document.querySelectorAll("#j_pick button")[3].click();setDay(true);goTo(3,900);}));
 /* orbit */
