@@ -6,7 +6,7 @@
 <title>Handmade Hero: GPU</title>
 <link rel="stylesheet" href="hmh.css">
 <link rel="stylesheet" href="viz.css">
-<link rel="stylesheet" href="journey.css?v=13">
+<link rel="stylesheet" href="journey.css?v=20">
 <style>@media (max-width:600px){.qctl{grid-template-columns:1fr}.qctl label,.qctl input,.qctl output,.qctl .qticks{grid-column:1;grid-row:auto}.qctl output{min-width:0}.cref{white-space:normal;overflow-wrap:anywhere}}</style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="theme.css">
@@ -140,7 +140,7 @@
   <pre class="code" data-snip="setcam366" data-hl="18-19,28"></pre>
   <pre class="code" data-snip="loadproj366" data-hl="2-3"></pre>
   <div class="explain"><b>Reading the code</b><p>The two matrices are multiplied into one and kept with the drawing commands. The renderer hands it to OpenGL, transposed into the order OpenGL reads, and OpenGL applies it to every corner it is given.</p></div>
-  <p id="journey">The diagram below takes one corner of the hero’s card through these matrices, from its own coordinates to a pixel. Pick a step, or press play. Hover a row of the matrix to see it multiplied out, and the dotted names for the code. Every number in a matrix can be changed: drag it left or right, or click it and type. The switch <b>numbers / algebra</b> above the matrix writes the entries as letters, with their formulas and the row sums; a changed entry then shows its number among the letters. The row of boxes under the picture lists the corner’s numbers at every step, and the small picture in the corner shows the result on the screen; what a change has moved is coloured, and a dashed outline marks where the card was. Drag the picture to look around, and use the mouse wheel over it to zoom. It starts with the day 366 code; the switch to day 375 adds the z bias, which is explained <a href="#zbias">further down</a>.</p>
+  <p id="journey">The diagram below takes one corner of the hero’s card through these matrices, from its own coordinates to a pixel. Pick a step, or press play. Hover a row of the matrix to see it multiplied out, and the dotted names for the code. Every number in a matrix can be changed: drag it left or right, or click it and type. The switch <b>numbers / algebra</b> above the matrix writes the entries as letters, with their formulas and the row sums; the small number under each is its current value, and a changed one is coloured. The dotted letters in the list next to it open the lines of code they come from. The row of boxes under the picture lists the corner’s numbers at every step, and the small picture in the corner shows the result on the screen; what a change has moved is coloured, and a dashed outline marks where the card was. Drag the picture to look around, and use the mouse wheel over it to zoom. It starts with the day 366 code; the switch to day 375 adds the z bias, which is explained <a href="#zbias">further down</a>.</p>
   <div data-viz="journey"></div>
   <p class="llm"><b>Added by the LLM, not from the episodes.</b> The diagram is an illustration, not output of the game. From the code of the chosen day: the form of the camera and projection matrices, the order of the steps, the way an upright sprite takes its axes from the camera, and on day 375 the shader’s use of <code>z</code> and <code>w</code>. Chosen for the picture: the camera’s tilt and distance (the game’s camera looks almost straight down, 4.5° from the vertical, so its sprites lean back much further), the near and far planes (the game’s are 0.1 and 100; a button sets them), the window size, and the place and turn of the card. The game has no model matrix; the matrix here writes the sum that the code works out directly. The game does not write the last step as a matrix either: <code>glViewport</code> takes the window’s place and size, and the graphics card does the rest, so only the six numbers it can set are changeable there. The sentences about single matrix entries are worked out from the arithmetic. In the algebra view, <code>X</code>, <code>Y</code>, <code>Z</code> and <code>P</code> of the camera and <code>a</code> to <code>f</code> and <code>n</code> of the projection are the code’s own names; the other letters, and the formulas with angles, were chosen for this diagram. The orthographic switch uses the matrix form of <code>OrthographicProjection</code> on day 375 for both days; there the planes are fixed at −100 and 100, here they follow the sliders. On day 366 its third row is still (0, 0, 1, 0). The tilt is measured from the horizontal, the game’s <code>CameraPitch</code> from looking straight down. The game moves the base point from the origin to the sprite’s corner along the world’s x and y axes; the diagram does it along the card’s own axis, which is the same as long as neither the camera nor the card is turned.</p>
   <h3>Depth and antialiasing</h3>
@@ -485,14 +485,14 @@
 
 <svg id="wire2"></svg>
 <script src="snippets_gpu.js"></script>
-<script src="snippets_journey.js"></script>
+<script src="snippets_journey.js?v=2"></script>
 <script src="defs.js"></script>
 <script src="defs_ext.js"></script>
 <script src="defs_simd.js"></script>
 <script src="defs_auto.js"></script>
 <script src="defs_auto_journey.js"></script>
 <script src="defs_names.js"></script>
-<script src="defs_names_journey.js"></script>
+<script src="defs_names_journey.js?v=4"></script>
 <script src="defs_win32.js"></script>
 <script src="defs_gl.js"></script>
 <script src="defs_uses.js"></script>
@@ -501,6 +501,6 @@
 <script src="art_hero.js"></script>
 <script src="art_wall.js"></script>
 <script src="gpu_viz.js"></script>
-<script src="journey.js?v=17"></script>
+<script src="journey.js?v=21"></script>
 </body>
 </html>

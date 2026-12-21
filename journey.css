@@ -86,7 +86,7 @@
 .jviz .name{font:11.5px system-ui,Segoe UI,sans-serif;color:var(--muted);text-align:center;white-space:nowrap}
 .jviz .col{display:flex;flex-direction:column;align-items:center}
 .jviz .cn{margin:0 3px;white-space:nowrap}
-#cpop{max-height:min(92vh,860px)}
+#cpop{max-height:min(92vh,860px);min-width:min(420px,calc(100vw - 32px))}
 .jviz .cn:hover,.jviz .cn.active{background:var(--accent-soft)}
 .jviz #j_cmat{max-width:270px}
 .jviz .cd{min-height:1.5em;text-align:center;margin-top:-2px}
@@ -111,11 +111,11 @@
 .jviz .malg{display:none;position:absolute;inset:0;grid-template-columns:repeat(4,62px);grid-template-rows:repeat(4,minmax(0,1fr));gap:2px 4px;padding:4px 9px;pointer-events:none}
 .jviz.alg .malg{display:grid}
 .jviz .malg span,.jviz.alg .vec span,.jviz .aeq div,.jviz .asum,.jviz .adiv,.jviz .leg,.jviz .alf,.jviz.alg .dot{font:15px/1.25 Cambria,Georgia,"Times New Roman",serif}
-.jviz .malg>span{display:block;text-align:center;line-height:18px;white-space:nowrap;min-height:0}
+.jviz .malg>span{display:grid;align-content:center;text-align:center;white-space:nowrap;min-height:0}
 .jviz .malg .nul{color:var(--muted);opacity:.7}
 .jviz .malg .own{color:var(--accent);font:12px "Fira Mono",Consolas,monospace}
 .jviz.alg .mat input:not(:focus),.jviz.alg .mat>span{color:transparent}
-.jviz.alg .vec span{text-align:center;height:17px;line-height:17px;white-space:nowrap}
+.jviz.alg .vec span{display:grid;align-content:center;text-align:center;box-sizing:border-box;height:33px;white-space:nowrap}
 .jviz sub{font-size:.7em;line-height:0;vertical-align:-.2em}
 .jviz .aeq{color:var(--fg)}.jviz .aeq div{margin:5px 0}
 .jviz .aeq .jn,.jviz .asum .jn,.jviz .adiv .jn,.jviz .leg .jn{color:var(--muted);font:13px/1.45 system-ui,Segoe UI,sans-serif}
@@ -130,3 +130,13 @@
 .jviz.alg .read .jn{font:13px/1.45 system-ui,Segoe UI,sans-serif}
 /* the letters of the sliders belong to the algebra view */
 .jviz .gl{display:none}.jviz.alg .gl{display:inline}
+/* a letter that opens its line in the game's code */
+.jviz .leg .cref.lt{font:italic 15px/1.25 Cambria,Georgia,"Times New Roman",serif;background:none;padding:3px 7px;margin:0 -7px;border:0;text-decoration:underline dotted var(--accent) 1.5px;text-underline-offset:3px;border-radius:3px;cursor:pointer}
+.jviz .leg .cref.lt:hover,.jviz .leg .cref.lt.active{background:var(--accent-soft)}
+.jviz .leg .lt+.lt{padding-left:0;margin-left:0}.jviz .leg .lt:has(+.lt){padding-right:0;margin-right:0}
+/* the current value under each letter */
+.jviz.alg .mat input,.jviz.alg .mat>span{height:33px;box-sizing:border-box}
+.jviz .malg em,.jviz.alg .vec em{font-style:normal;line-height:16px}
+.jviz .malg small,.jviz.alg .vec small{font:10px/11px "Fira Mono",Consolas,monospace;color:var(--muted);margin-top:2px}
+@media (min-width:761px){.jviz.alg .jpanel{min-height:608px}}
+.jviz .malg .chg small{color:var(--accent);font-weight:600}

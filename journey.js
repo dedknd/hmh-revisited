@@ -481,7 +481,7 @@ function letters(jj){
   return {m:[`${W}/2`,Z,Z,`${W}/2`, Z,`${H}/2`,Z,`${H}/2`, Z,Z,h2,h2, Z,Z,Z,O],x:new Array(16).fill(""),leg:[
     [W,"width of the window in pixels",String(WINW)],[H,"height of the window in pixels",String(WINH)],[h2,"brings the depth from −1 … 1 to 0 … 1 (glDepthRange, left at its default)","0.500"]]};
 }
-/* the entries as shown now: a letter where the number is the one the letters give, the number where the reader has changed it */
+/* the entries as shown now: a letter where the number is the one the letters give, the number where the reader has changed it (in the matrix itself the letters stay and the small number changes) */
 function algNow(){
   const jj=panelState.jj,ed=panelState.edit,M=panelState.M,L=letters(jj),code=withCode(()=>matOf[ed]()),own=M.map((v,i)=>Math.abs(v-code[i])>1e-9);
   const m=M.map((v,i)=>own[i]?num(v):L.m[i]),w=Math.abs(panelState.vin[3]-1)<1e-9,x=[0,1,2,3].map(c=>c<3?symb(IN[jj][c]):w?"1":symb(jj===4?"w":OUT[jj-1][3]));
@@ -490,12 +490,23 @@ function algNow(){
   const row=r=>{let h="";for(let c=0;c<4;c++){const p=prod(r,c);if(p==="0")continue;h+=!h?p:p[0]==="−"?` − ${p.slice(1)}`:` + ${p}`;}return h||"0";};
   return {L,m,own,x,prod,row,out:[0,1,2,3].map(r=>jj===4&&r===3?"1":symb(OUT[jj][r]))};
 }
+/* where a letter stands in the code of the chosen day: [excerpt, highlighted lines]. θ, N and the ½ of the depth have no line of their own in it */
+function codeOf(jj,l){
+  const z=P.zb,cam=(a,b)=>z?["jr_camera",b]:["camera366",a],pic=(a,b)=>z?["jr_pushbitmap",b]:["jr366_pushbitmap",a];
+  if(l==="φ")return cam("4,7","4,10");if(l==="α")return cam("3,7","3,10");
+  if(jj===1)return {U:pic("15,20","4,11,16"),V:pic("16,21","5,12,17-18"),O:pic("13","1"),s:[z?"jr_dim":"jr366_dim","8"]}[l];
+  if(jj===2)return {X:cam("7,9","10,12"),Y:cam("7,10","10,13"),Z:cam("7,11","10,14"),P:cam("8,12","11,15"),r:cam("5,8","5,11")}[l];
+  if(jj===3&&P.ortho)return {k:["jr_orthographic","4,16"],b:["jr_orthographic","5,17"],d:["jr_orthographic","11,18"],e:["jr_orthographic","12,18"],n:["jr_orthographic","7,11-12"],f:["jr_orthographic","8,11-12"]}[l];
+  if(jj===3){const h=(z?{a:"4,18",b:"5,19",c:"6,18-19",d:"12,20",e:"13,20",n:"8,12-13",f:"9,12-13"}:{a:"4,23",b:"5,24",c:"6,23-24",d:"13,25",e:"14,25",n:"8,13-14",f:"9,13-14"})[l];return h&&[z?"jr_perspective":"persp366",h];}
+  return {W:z?["jr_viewport1","1,5"]:["jr366_viewport","3,9,13"],H:z?["jr_viewport1","2,5"]:["jr366_viewport","4,9,13"]}[l];
+}
+const codeLetter=(jj,h)=>h.replace(/<i>(.)<\/i>/g,(m,l)=>{const c=codeOf(jj,l);return c?`<span class="cref lt" tabindex="0" data-snip="${c[0]}" data-hl="${c[1]}" aria-label="${l}: show the code">${l}</span>`:m;});
 /* the four rows as equations; shown while no row is hovered */
 function algRows(){const A=algNow();return `<div class="aeq"><span class="jn">the product, row by row:</span>${[0,1,2,3].map(r=>`<div>${A.out[r]==="1"?"":A.out[r]+" = "}${A.row(r)}</div>`).join("")}</div>`;}
 /* the letters with their meaning and value, below them the divide */
 function algLegend(N){
   const A=algNow(),jj=panelState.jj;
-  let h=`<div class="leg">${A.L.leg.map(([l,t,v,f])=>`<b>${l}</b><span class="t">${t}</span><span class="v">${v}</span>${f?`<span class="fx">= ${f}</span>`:""}`).join("")}</div>`;
+  let h=`<div class="jn">Hover a dotted letter for its code.</div><div class="leg">${A.L.leg.map(([l,t,v,f])=>`<b>${codeLetter(jj,l)}</b><span class="t">${t}</span><span class="v">${v}</span>${f?`<span class="fx">= ${f}</span>`:""}`).join("")}</div>`;
   if(jj===3){
     const den=A.row(3),q=r=>den==="1"?A.row(r):frac(A.row(r),den),lift=P.zb&&!!N.bi.b;
     h+=`<div class="adiv"><span class="jn">after the divide by ${symb("w_c")}${den==="1"?" = 1":""}:</span><div>${it("x")}/${it("w")} = ${q(0)}</div><div>${it("y")}/${it("w")} = ${q(1)}</div><div>${it("z")}/${it("w")} = ${lift?frac(it("z","lifted"),it("w","lifted")):q(2)}</div></div>`;
@@ -505,12 +516,18 @@ function algLegend(N){
   if(jj===4&&!OV.V)h+=`<div class="adiv"><div>${symb("x_w")} = (${symb("x/w")} + 1)·${it("W")}/2</div><div>${symb("y_w")} = (${symb("y/w")} + 1)·${it("H")}/2</div><div>depth = (${symb("z/w")} + 1)/2</div></div>`;
   return h;
 }
-function put(el,h){if(el.dataset.h!==h||!el.firstChild){el.dataset.h=h;el.innerHTML=h;}}
+function put(el,h){if(el.dataset.h!==h||!el.firstChild){el.dataset.h=h;el.innerHTML=h;wireRefs(el);}}
+function wireRefs(box){box.querySelectorAll(".cref[data-snip]").forEach(el=>{
+  el.addEventListener("mouseenter",()=>{clearTimeout(cTimer);cTimer=setTimeout(()=>showCode(el),70);});
+  el.addEventListener("click",()=>{cPinned=true;showCode(el);});});}
+/* a letter with its current value in small type under it; 0, 1 and −1 are their own value */
+const isNum=h=>/^−?\d/.test(h), withVal=(h,v)=>`<em>${h}</em>`+(isNum(h)?"":`<small>${num(v)}</small>`);
+const outCell=(A,i)=>withVal(A.out[i],panelState.vout[i]);
 function drawLetters(){                                                    // the layer of letters over the number fields; the field being typed in keeps its number
   const A=algNow(),f=document.activeElement;
-  [...$("alg").children].forEach((e,i)=>{const t=f&&f.matches("#j_mm input")&&+f.dataset.i===i?"":A.m[i];put(e,t||" ");e.className=A.own[i]?"own":t==="0"?"nul":"";});
-  [...$("vin").children].forEach((e,i)=>{e.innerHTML=A.x[i];});
-  [...$("vout").children].forEach((e,i)=>{if(rowAnim&&i===hoverRow)return;e.innerHTML=A.out[i];});
+  [...$("alg").children].forEach((e,i)=>{const t=f&&f.matches("#j_mm input")&&+f.dataset.i===i?"":isNum(A.L.m[i])?A.m[i]:A.L.m[i];put(e,t?withVal(t,panelState.M[i]):" ");e.className=!A.own[i]?(t==="0"?"nul":""):isNum(A.L.m[i])?"own":"chg";});
+  [...$("vin").children].forEach((e,i)=>{e.innerHTML=withVal(A.x[i],panelState.vin[i]);});
+  [...$("vout").children].forEach((e,i)=>{if(rowAnim&&i===hoverRow)return;e.innerHTML=outCell(A,i);});
 }
 function setAlg(on){ALG=on;HOST.classList.toggle("alg",on);algB.forEach((b,i)=>b.classList.toggle("on",(i===1)===on));const r=hoverRow;stopRow();$("calc").innerHTML="";delete $("rd").dataset.h;panel();if(r>=0)startRow(r);}
 
@@ -563,7 +580,7 @@ function panel(){
   $("amode").style.visibility=jj===5?"hidden":"visible";
   curJ=jj;
   path(sh);$("ent").classList.toggle("off",jj===5);if(jj<5)tellEntry();
-  if(grab&&grab.on)drawRow(hoverRow,10,true);
+  if(rowAnim&&rowAnim.t===0&&jj<5)drawRow(hoverRow,10,true);              // the row stands still while and after an entry is changed: keep its sum up to date
   $("cap").innerHTML=`<b>${S.h}.</b> ${HINT[sh]}`;
   [...document.querySelectorAll("#j_stagebar button[data-s]")].forEach(b=>b.classList.toggle("on",+b.dataset.s===sh));
 }
@@ -593,9 +610,7 @@ function setCode(jj){
     +`<span title="y runs through the card from front to back and every corner has y = 0, so this column changes nothing">flat</span>`
     +colL("up axis","5,17-18,29,31","Where the card's z direction ends up in the world. It comes from the camera’s up axis. In the game this is YAxis, which already includes the height: YAxis = height × this column.","16,21")
     +colL("origin","1,28-31","Where the card's origin (bottom centre) ends up in the world. The game's base point is the bottom-left corner: origin − XAxis ÷ 2.","13"):"";$("cin").innerHTML=mk(c.in);$("cout").innerHTML=mk(c.out);
-  document.querySelectorAll("#j_eq .cref[data-snip]").forEach(el=>{
-    el.addEventListener("mouseenter",()=>{clearTimeout(cTimer);cTimer=setTimeout(()=>showCode(el),70);});
-    el.addEventListener("click",()=>{cPinned=true;showCode(el);});});
+  wireRefs($("eq"));
 }
 
 /* ---- changing an entry: drag it left or right, type it, or use the arrow keys ---- */
@@ -608,7 +623,9 @@ function setEntry(edit,i,v){
   if(edit==="V"&&(i===0||i===5))v=Math.max(0,v);                           // glViewport takes no negative width or height
   const code=withCode(()=>matOf[edit]()),M=matOf[edit]().slice();
   M[i]=v;if(Math.abs(v-code[i])<1e-9){M[i]=code[i];EDS[edit].delete(i);}else EDS[edit].add(i);
-  OV[edit]=EDS[edit].size?M:null;worldChanged();panel();
+  OV[edit]=EDS[edit].size?M:null;
+  if(rowAnim&&rowAnim.t&&i>>2===hoverRow){clearTimeout(rowAnim.t);rowAnim.t=0;}
+  worldChanged();panel();
 }
 let grab=null,hoverI=-1;
 function markEntry(el){                                                     // the frame with the two arrows, around the entry under the pointer
@@ -713,7 +730,7 @@ function meaning(jj,r,c){
 }
 function tellEntry(){
   const box=$("ent"),jj=panelState.jj,i=hoverI;if(!box||!panelState.M)return;
-  let h=`<span class="jn"><b class="arr">↔</b> Drag ${ALG?"an entry":"a number"} left or right to change it, or click it to type. Shift makes the steps smaller.${ALG?" A changed entry shows its number instead of its letters.":""}</span>`;
+  let h=`<span class="jn"><b class="arr">↔</b> Drag ${ALG?"an entry":"a number"} left or right to change it, or click it to type. Shift makes the steps smaller.${ALG?" The small numbers are the current values; a changed one is coloured.":""}</span>`;
   if(i>=0&&jj<5){
     const r=i>>2,c=i&3,M=panelState.M,v=fmt(M[i]),ed=panelState.edit,was=fmt(withCode(()=>matOf[ed]())[i]);
     h=`<b>Row ${r+1}, column ${c+1}</b> <span class="jn">${r===3&&jj===4?"":c<3?`${v} × ${IN[jj][c]} goes into ${OUT[jj][r]}`:`${v} is added to ${OUT[jj][r]}`}</span>${was!==v?` <span class="was">was ${was}</span>`:""}<br>${meaning(jj,r,c)||""}`;
@@ -731,7 +748,7 @@ function stopRow(){
   if(rowAnim){clearTimeout(rowAnim.t);rowAnim=null;}
   hoverRow=-1;if($("calc"))$("calc").textContent="";$("rd").style.minHeight="";
   document.querySelectorAll("#j_side .hot,#j_side .rdc,#j_side .wrc,#j_side .part").forEach(x=>x.classList.remove("hot","rdc","wrc","part"));
-  if(panelState.vout&&$("vout")){const A=ALG&&algNow();[...$("vout").children].forEach((e,i)=>{if(A)e.innerHTML=A.out[i];else e.textContent=fmt(panelState.vout[i]);});}
+  if(panelState.vout&&$("vout")){const A=ALG&&algNow();[...$("vout").children].forEach((e,i)=>{if(A)e.innerHTML=outCell(A,i);else e.textContent=fmt(panelState.vout[i]);});}
 }
 function markRow(row){document.querySelectorAll(`#j_mm [data-row="${row}"]`).forEach(x=>x.classList.add("hot"));$("vout").children[row].classList.add("hot");}
 /* states: 0 nothing; for each entry j: 1+2j = both operands read and the × flashes, 2+2j = the product written
@@ -748,7 +765,7 @@ function drawRow(row,s,live){
   const out=$("vout").children[row];                  // keeps its dot until the sum is written into it
   out.classList.toggle("part",s<LAST);out.classList.toggle("wrc",s===LAST);
   const A=ALG&&algNow();
-  if(A&&s>=LAST)out.innerHTML=A.out[row];else out.textContent=s<LAST?"·":fmt(total);
+  if(A&&s>=LAST)out.innerHTML=outCell(A,row);else out.textContent=s<LAST?"·":fmt(total);
   if(s===LAST&&!live)flash(out);
   const nm=((NAMES[panelState.jj]||[])[row]||"").split(" ")[0],fl=live?"":" fl";
   let h=`<span class="jn">row ${row+1} of the matrix, read entry by entry against the vector:</span><div class="dot">`;
