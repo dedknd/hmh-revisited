@@ -44,9 +44,10 @@ css.textContent = `
 .flow.days .dwrap{position:relative;overflow:hidden}
 .flow.days .dmorph{position:absolute;inset:0;overflow:hidden;pointer-events:none;visibility:hidden;will-change:transform;border-top:1px solid var(--rule);font:var(--dfs,12.5px)/1.45 ui-monospace,Cascadia Code,Consolas,monospace}
 .flow.days .dmorph .g{position:absolute;left:0;top:0;will-change:transform,opacity}
-.flow.days .dmorph .g span{position:absolute;white-space:pre;border-radius:3px}
+/* the line height is that of the letters themselves, as measured, so the text sits exactly where the code has it */
+.flow.days .dmorph .g span{position:absolute;white-space:pre;border-radius:3px;line-height:var(--gh,1.45)}
 /* the wash behind new words is a block of plain boxes of its own, faded as a whole: no text is redrawn for it */
-.flow.days .dmorph .g.hl span{color:transparent;background:var(--accent)}
+.flow.days .dmorph .g.hl span{color:transparent;background:var(--accent);padding:2px 0;margin-top:-2px}
 .flow.days .dmorph .bar{position:absolute;left:0;top:0;width:3px;box-shadow:inset 3px 0 0 var(--accent);will-change:transform,opacity}
 /* each change is its own scene, built and laid out ahead of time; scenes not in use skip layout and paint but keep it */
 .flow.days .dmorph .scene{position:absolute;inset:0}
@@ -94,16 +95,11 @@ const stageOf = (n, d=day) => RANGES[DAYS[d]].findIndex(rs => rs.some(([a,b]) =>
 /* the page's sizes are whole percents, so the ratio is rounded to that: the same exact factor for every day,
    or words that make the same move would come out a hair apart and no longer share a block */
 const scale = el => el.offsetHeight ? Math.round(el.getBoundingClientRect().height / el.offsetHeight * 100) / 100 || 1 : 1;
-/* the same statement keeps its identity across days: by the variable it assigns, else by its text */
-function keys(text){
-  const seen = {};
-  return text.split("\n").map(l=>{
-    const t = l.trim(), m = t.match(/^(?:(?:real32|__m128i?|uint32|int32|bool|v2)\s+\*?)?(?:Mi?\((\w+), I\)|\*\(Pixel \+ I\)|\*(Pixel)|(\w+)(?:\[I\])?)\s*=[^=]/);
-    const decl = t.match(/^(?:real32|__m128i?)\s+(\w+)\[4\];/);   /* an array declared on its own counts as that variable's first line */
-    const k = m ? "=" + (m[1]||m[2]||m[3]||"Pixel") : decl ? "=" + decl[1] : t;
-    seen[k] = (seen[k]||0) + 1;
-    return k + "#" + seen[k];
-  });
+/* the variable a line assigns or declares, or "" */
+function varOf(t){
+  const m = t.match(/^(?:(?:real32|__m128i?|uint32|int32|bool|v2)\s+\*?)?(?:Mi?\((\w+), I\)|\*\(Pixel \+ I\)|\*(Pixel)|(\w+)(?:\[I\])?)\s*[*+]?=[^=]/);
+  const decl = t.match(/^(?:real32|__m128i?|bool)\s+(\w+)(?:\[4\])?;/);
+  return m ? m[1]||m[2]||m[3]||"Pixel" : decl ? decl[1] : "";
 }
 /* under the rule: what the day did, then what the lit stage looks like on that day */
 const dayBox = host.querySelector(".dday"), stageBox = host.querySelector(".dstage");
@@ -190,10 +186,10 @@ const off = el => { el.classList.add("off"); el.setAttribute("aria-hidden", "tru
 const warmUp = el => { el.classList.replace("off", "warm"); void el.offsetHeight; el.classList.replace("warm", "off"); };   /* lay it out once, then hide it with its layout kept */
 function codeEl(i){
   if(codes[i]) return codes[i];
-  const d = DAYS[i], c = DAYCODE[d], k = keys(c.text), raw = c.text.split("\n"), el = document.createElement("code");
+  const d = DAYS[i], c = DAYCODE[d], raw = c.text.split("\n"), el = document.createElement("code");
   el.className = "cbody"; off(el);
   el.innerHTML = codeBody(c.text, c.start, d, null, null, null, {file:"handmade_render_group.cpp"});
-  [...el.children].forEach((ln,j)=>{ ln.classList.toggle("blank", !raw[j].trim()); const s = stageOf(c.start+j, i); ln.dataset.k = k[j]; ln.dataset.s = s; if(s>=0) ln.classList.add("in"); });
+  [...el.children].forEach((ln,j)=>{ ln.classList.toggle("blank", !raw[j].trim()); const s = stageOf(c.start+j, i); ln.dataset.s = s; if(s>=0) ln.classList.add("in"); });
   view.append(el); return codes[i] = el;
 }
 function render(){
@@ -214,9 +210,9 @@ const span = (p,a,b) => ease(clamp((p-a)/(b-a)));
 
 function measure(d){   /* every word of a day's code, with its place and colour */
   if(measured[d]) return measured[d];
-  const c = DAYCODE[DAYS[d]], k = keys(c.text), code = probe.firstChild;
+  const c = DAYCODE[DAYS[d]], code = probe.firstChild;
   code.innerHTML = codeBody(c.text, c.start, DAYS[d], null, null, null, {file:"handmade_render_group.cpp"});
-  const o = code.getBoundingClientRect(), z = scale(code), range = document.createRange(), color = new Map();
+  const o = code.getBoundingClientRect(), z = scale(code), range = document.createRange(), color = new Map(); let tall = 0;
   const raw = c.text.split("\n"); [...code.children].forEach((ln,i)=>ln.classList.toggle("blank", !raw[i].trim()));
   const list = [...code.children].map((ln,i)=>{
     const words = [], it = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT);
@@ -224,14 +220,15 @@ function measure(d){   /* every word of a day's code, with its place and colour 
       const el = node.parentElement;
       if(!color.has(el)){ const s = getComputedStyle(el); color.set(el, [s.color, s.fontStyle]); }
       const num = el.tagName==="I";
-      for(const m of node.data.matchAll(/\w+|[^\w\s]+/g)){
+      for(const m of node.data.matchAll(TOKEN)){
         range.setStart(node, m.index); range.setEnd(node, m.index+m[0].length);
-        const r = range.getBoundingClientRect();
-        words.push({t:m[0], x:(r.left-o.left)/z, y:(r.top-o.top)/z, color:color.get(el)[0], style:color.get(el)[1], num});
+        const r = range.getBoundingClientRect(); tall = r.height/z;
+        words.push({t:m[0], x:(r.left-o.left)/z, y:(r.top-o.top)/z, w:r.width/z, color:color.get(el)[0], style:color.get(el)[1], num});
       }
     }
-    return {key:k[i], text:raw[i].trim(), stage:stageOf(c.start+i, d), y:ln.offsetTop, h:ln.offsetHeight, words};
+    return {i, text:raw[i].trim(), stage:stageOf(c.start+i, d), y:ln.offsetTop, h:ln.offsetHeight, words};
   });
+  layer.style.setProperty("--gh", tall + "px");
   return measured[d] = {lines:list, height:code.offsetHeight};
 }
 /* where each day is scrolled to: the lit stage near the top, otherwise the same statement stays where it is */
@@ -241,25 +238,62 @@ function scrollFor(d, from, top = scrolls[from] || 0){
   const first = stage!==null && m.lines[mainRange(d)[0] - DAYCODE[DAYS[d]].start];
   if(first) y = first.y - 8;
   else if(from!==undefined){
-    const a = measure(from), at = new Map(m.lines.map(l=>[l.key,l]));
-    const l = a.lines.find(l=>l.y>=top && at.has(l.key));
-    y = l ? at.get(l.key).y - (l.y - top) : top;
+    const a = measure(from), ps = Math.abs(d-from)===1 ? pairsFor(Math.min(d, from)).filter(p=>p.kept && p.words.length) : [], at = new Map(ps.map(p=>from<d ? [p.i, p.j] : [p.j, p.i]));
+    const l = a.lines.find(l=>l.y>=top && at.has(l.i));
+    y = l ? m.lines[at.get(l.i)].y - (l.y - top) : top;
   }
   return Math.max(0, Math.min(y, max));
 }
-function common(a, b){   /* longest run of words the two lines share, in order */
-  const n = a.length, m = b.length, L = Array.from({length:n+1}, ()=>new Array(m+1).fill(0)), pairs = [];
-  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--) L[i][j] = a[i].t===b[j].t ? L[i+1][j+1]+1 : Math.max(L[i+1][j], L[i][j+1]);
-  for(let i=0,j=0;i<n && j<m;){ if(a[i].t===b[j].t && L[i][j]===L[i+1][j+1]+1){ pairs.push([i,j]); i++; j++; } else if(L[i+1][j]>=L[i][j+1]) i++; else j++; }
-  return pairs;
+/* ---- which code is the same on two neighbouring days ----
+   Worked out from the text alone, once for each pair of days. Two lines are compared by the words they share. The
+   lines are then paired in order, so that everything that stays the same keeps its place in the sequence; a line
+   that was really moved elsewhere is found afterwards among the ones left over. */
+const TOKEN = /\w+|<<|>>|->|&&|\|\||\+\+|\/\/|[-+*/<>=!]=|[^\w\s]/g;
+const worth = t => /\w/.test(t) ? 2 : 1;   /* names and numbers count more than brackets */
+/* the words two lines share, in order; runs that stay together are preferred, and brackets on their own count only at the end of both lines */
+function sharedWords(a, b){
+  const n = a.length, m = b.length, W = m+1, best = new Float32Array((n+1)*W), here = new Float32Array((n+1)*W), at = (i,j)=>i*W+j;
+  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--){
+    let h = 0; if(a[i]===b[j]) h = worth(a[i]) + Math.max(best[at(i+1,j+1)], here[at(i+1,j+1)] ? here[at(i+1,j+1)]+1 : 0);
+    here[at(i,j)] = h; best[at(i,j)] = Math.max(h, best[at(i+1,j)], best[at(i,j+1)]);
+  }
+  const runs = []; let run = null, stay = false;
+  for(let i=0,j=0;i<n && j<m;){
+    const h = here[at(i,j)];
+    if(h && (stay || h===best[at(i,j)])){
+      if(!run) runs.push(run = []); run.push([i,j]);
+      stay = here[at(i+1,j+1)]>0 && here[at(i+1,j+1)]+1>=best[at(i+1,j+1)]; if(!stay) run = null; i++; j++;
+    } else { run = null; if(best[at(i+1,j)]>=best[at(i,j+1)]) i++; else j++; }
+  }
+  return runs.filter(r=>r[r.length-1][0]===n-1 && r[r.length-1][1]===m-1 || r.some(([i])=>a[i]==="=" || /\w/.test(a[i]))).flat();
 }
-function pairLines(A, B){   /* identical lines in order first (they only move); the rest by the statement they assign */
-  const a = A.lines, b = B.lines, n = a.length, m = b.length, L = Array.from({length:n+1}, ()=>new Uint16Array(m+1)), map = new Map(), taken = new Set();
-  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--) L[i][j] = a[i].text===b[j].text ? L[i+1][j+1]+1 : Math.max(L[i+1][j], L[i][j+1]);
-  for(let i=0,j=0;i<n && j<m;){ if(a[i].text===b[j].text && L[i][j]===L[i+1][j+1]+1){ map.set(a[i], b[j]); taken.add(b[j]); i++; j++; } else if(L[i+1][j]>=L[i][j+1]) i++; else j++; }
-  const rest = new Map(); b.forEach(l=>{ if(!taken.has(l)){ const k = l.key.replace(/#\d+$/,""); if(!rest.has(k)) rest.set(k, []); rest.get(k).push(l); } });
-  a.forEach(l=>{ if(map.has(l)) return; const q = rest.get(l.key.replace(/#\d+$/,"")); if(q && q.length) map.set(l, q.shift()); });
-  return map;
+const daysLines = [], paired = [];
+const textLines = d => daysLines[d] || (daysLines[d] = DAYCODE[DAYS[d]].text.split("\n").map((l,i)=>{ const t = l.trim(), toks = t.match(TOKEN) || [], bag = new Map(); toks.forEach(x=>bag.set(x, (bag.get(x)||0)+1));
+  return {i, t, toks, bag, v:varOf(t), stage:stageOf(DAYCODE[DAYS[d]].start+i, d), size:toks.reduce((s,x)=>s+worth(x), 0), word:/\w/.test(t), loop:/^(for\(|I < 4|\+\+I)/.test(t)}; }));
+function pairsFor(d){   /* day d to day d+1 */
+  if(paired[d]) return paired[d];
+  const A = textLines(d), B = textLines(d+1), n = A.length, m = B.length, W = m+1, score = new Float32Array(n*m), L = new Float32Array((n+1)*W), words = new Map(), out = [];
+  A.forEach((a,i)=>B.forEach((b,j)=>{
+    let s = 0;
+    if(a.t===b.t) s = !a.t ? .05 : a.word ? 1 : .2;
+    else if(a.word && b.word && (a.v===b.v || !a.v || !b.v)){
+      const least = a.v && a.v===b.v ? (a.stage===b.stage ? .12 : .25) : .6;
+      let most = 0; for(const [t,c] of a.bag) most += worth(t)*Math.min(c, b.bag.get(t)||0);
+      if(2*most/(a.size+b.size) < least) return;   /* too few words in common, in any order */
+      const p = sharedWords(a.toks, b.toks), like = 2*p.reduce((x,[k])=>x+worth(a.toks[k]), 0)/(a.size+b.size);
+      if(like < least) return;
+      s = like*.95; words.set(i*m+j, p);
+    }
+    if(s) score[i*m+j] = a.stage===b.stage ? s : s*(a.stage<0 || b.stage<0 ? .7 : .5);   /* the same step of the loop is the better partner */
+  }));
+  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--){ const s = score[i*m+j]; L[i*W+j] = Math.max(L[(i+1)*W+j], L[i*W+j+1], s ? s + L[(i+1)*W+j+1] : 0); }
+  const usedA = new Set(), usedB = new Set();
+  const add = (i,j,kept) => { usedA.add(i); usedB.add(j); out.push({i, j, kept, words:words.get(i*m+j) || A[i].toks.map((_,k)=>[k,k])}); };
+  for(let i=0,j=0;i<n && j<m;){ const s = score[i*m+j]; if(s && L[i*W+j]===Math.fround(s + L[(i+1)*W+j+1])){ add(i,j,true); i++; j++; } else if(L[(i+1)*W+j]>=L[i*W+j+1]) i++; else j++; }
+  const left = [];   /* moved elsewhere: best fit first */
+  A.forEach((a,i)=>{ if(!usedA.has(i) && a.word && !a.loop) B.forEach((b,j)=>{ const s = score[i*m+j]; if(!usedB.has(j) && (s>=.55 || s && a.v && a.v===b.v && a.stage===b.stage && a.stage>=0)) left.push([s,i,j]); }); });
+  left.sort((p,q)=>q[0]-p[0]).forEach(([,i,j])=>{ if(!usedA.has(i) && !usedB.has(j)) add(i,j,false); });
+  return paired[d] = out.sort((p,q)=>p.i-q.i);
 }
 /* the change from day a to day a+1, with the window scrolled to sa on the first and sb on the second */
 function build(a, sa, sb){
@@ -269,6 +303,7 @@ function build(a, sa, sb){
   /* words that make the same move (same shift, same fade) share one block: a whole unchanged stretch of code
      is one element, drawn once and then only moved, instead of hundreds of words redrawn every frame */
   const bars = [], groups = new Map(), frag = document.createDocumentFragment();
+  const CH = A.lines.find(l=>l.words.length>1).words[1], cw = CH.w/CH.t.length;   /* one letter's width */
   const put = (w, from, to, kind) => {
     const at = from || to, dx = from && to ? to.x-from.x : 0, dy = from && to ? to.y-from.y : 0;
     const key = [kind, from ? from.o : "", to ? to.o : "", dx.toFixed(2), dy.toFixed(2)].join("|");
@@ -276,26 +311,48 @@ function build(a, sa, sb){
     if(!g){ g = {e:document.createElement("span"), from, to, kind}; g.e.className = "g";
       if(kind==="in"){ g.h = document.createElement("span"); g.h.className = "g hl"; frag.append(g.h); }   /* the wash, just under its words */
       groups.set(key, g); frag.append(g.e); }
+    /* words next to each other in one block become one piece of text; new words only where no space parts them, so each keeps its own wash */
+    const p = g.last, gap = p ? Math.round((at.x - p.end)/cw) : -1;
+    if(p && p.y===at.y && !w.num && !p.num && gap>=0 && gap<=(g.h ? 0 : 3) && Math.abs(at.x - p.end - gap*cw)<.3 && p.color===w.color && p.style===w.style){
+      const s = " ".repeat(gap) + w.t; p.e.firstChild.data += s; if(p.h) p.h.firstChild.data += s; p.end = at.x + w.w; return;
+    }
     const base = g.from || g.to, left = (at.x - base.x) + "px", top = (at.y - base.y) + "px", e = document.createElement("span");
+    const last = g.last = {e, h:null, y:at.y, end:at.x + w.w, color:w.color, style:w.style, num:w.num};
     e.textContent = w.t; e.style.color = w.color; e.style.fontStyle = w.style; if(w.num) e.className = "num";
     e.style.left = left; e.style.top = top;
     g.e.append(e);
-    if(g.h && !w.num){ const h = document.createElement("span"); h.textContent = w.t; h.style.fontStyle = w.style; h.style.left = left; h.style.top = top; g.h.append(h); }
+    if(g.h && !w.num){ const h = document.createElement("span"); h.textContent = w.t; h.style.fontStyle = w.style; h.style.left = left; h.style.top = top; g.h.append(h); last.h = h; }
   };
   const bar = (from, to) => { const e = document.createElement("div"); e.className = "bar"; e.style.height = (from||to).h + "px"; el.append(e); bars.push({e, from, to}); };
-  const inB = pairLines(A, B), used = new Set();
+  const inA = new Map(), used = new Set(), ps = pairsFor(a);
+  const inside = y => y>-10 && y<H-6;
+  /* the lines in view on both days: everything near them that enters or leaves the view moves along with them */
+  const stay = ps.filter(p=>p.kept && p.words.length && inside(A.lines[p.i].y-sa) && inside(B.lines[p.j].y-sb)).map(p=>({y0:A.lines[p.i].y-sa, y1:B.lines[p.j].y-sb}));
+  const drift = (y, side) => { let s = null; for(const q of stay) if(!s || Math.abs(q[side]-y)<Math.abs(s[side]-y)) s = q; return s ? s.y1-s.y0 : 0; };
+  const NEAR = 5*18;
+  ps.forEach(p=>inA.set(p.i, p));
+  const place = (w, sc, o, dy=0) => ({x:w.x, y:w.y-sc+dy, o});
   A.lines.forEach(l=>{
-    const n = inB.get(l), y0 = l.y - sa;
-    if(!n){
-      if(seen(y0)){ l.words.forEach(w=>put(w, {x:w.x, y:w.y-sa, o:dim(l)}, null, "out")); if(lit(l)) bar({y:y0, h:l.h}, null); }
+    const p = inA.get(l.i), y0 = l.y - sa;
+    if(!p){
+      if(seen(y0)){ l.words.forEach(w=>put(w, place(w,sa,dim(l)), null, "out")); if(lit(l)) bar({y:y0, h:l.h}, null); }
       return;
     }
-    used.add(n);
-    const y1 = n.y - sb; if(!seen(y0) && !seen(y1)) return;
-    const pairs = common(l.words, n.words), ka = new Set(pairs.map(p=>p[0])), kb = new Set(pairs.map(p=>p[1]));
-    pairs.forEach(([i,j])=>put(n.words[j], {x:l.words[i].x, y:l.words[i].y-sa, o:dim(l)}, {x:n.words[j].x, y:n.words[j].y-sb, o:dim(n)}, "move"));
-    l.words.forEach((w,i)=>{ if(!ka.has(i)) put(w, {x:w.x, y:w.y-sa, o:dim(l)}, null, "out"); });
-    n.words.forEach((w,j)=>{ if(!kb.has(j)) put(w, null, {x:w.x, y:w.y-sb, o:dim(n)}, "in"); });
+    const n = B.lines[p.j], y1 = n.y - sb; used.add(n); if(!seen(y0) && !seen(y1)) return;
+    const see0 = inside(y0), see1 = inside(y1), d0 = drift(y0, "y0"), d1 = drift(y1, "y1");
+    /* a line whose other place is far outside the window does not cross the window to get there: it fades with its neighbours */
+    if(!(see0 && see1) && (!p.kept || Math.abs(y1-y0-(see0 || !see1 && seen(y0) ? d0 : d1)) > NEAR)){
+      if(seen(y0)){ l.words.forEach(w=>put(w, place(w,sa,dim(l)), place(w,sa,dim(l),d0), "leave")); if(lit(l)) bar({y:y0, h:l.h}, null); }
+      if(seen(y1)){ n.words.forEach(w=>put(w, place(w,sb,dim(n),-d1), place(w,sb,dim(n)), "enter")); if(lit(n)) bar(null, {y:y1, h:n.h}); }
+      return;
+    }
+    const wa = l.words.filter(w=>!w.num), wb = n.words.filter(w=>!w.num), ka = new Set(p.words.map(q=>q[0])), kb = new Map(p.words.map(q=>[q[1],q[0]]));
+    /* the line number changes on the way: old and new travel with the line */
+    const na = l.words.find(w=>w.num), nb = n.words.find(w=>w.num);
+    if(na && nb){ const f = place(na,sa,dim(l)), t = place(nb,sb,dim(n)); if(na.t===nb.t) put(nb, f, t, "move"); else { put(na, f, t, "leave"); put(nb, f, t, "enter"); } }
+    const dy = y1 - y0;   /* words that go or come travel with the rest of their line */
+    wa.forEach((w,i)=>{ if(!ka.has(i)) put(w, place(w,sa,dim(l)), place(w,sa,dim(n),dy), "leave"); });
+    wb.forEach((w,j)=>{ if(kb.has(j)) put(w, place(wa[kb.get(j)],sa,dim(l)), place(w,sb,dim(n)), "move"); else put(w, place(w,sb,dim(l),-dy), place(w,sb,dim(n)), "in"); });
     if(lit(l) || lit(n)) bar(lit(l) ? {y:y0, h:l.h} : null, lit(n) ? {y:y1, h:n.h} : null);
   });
   B.lines.forEach(n=>{
@@ -316,18 +373,19 @@ function sceneFor(a, sa, sb){
 function dropScenes(keep){ for(const [k,s] of scenes) if(s!==scene && !(keep && keep.has(s))){ s.el.remove(); scenes.delete(k); } }
 function frame(p){
   const out = 1-span(p,0,.5), go = span(p,.1,.8), come = span(p,.3,.9), glow = Math.sin(Math.PI*clamp((p-.3)/.7));
+  const gone = 1-span(p,0,.4), fresh = span(p,.5,.95), dawn = Math.sin(Math.PI*clamp((p-.5)/.5));   /* whole lines: out before the rest closes up, in once it has made room */
   scene.words.forEach(g=>{
     const {e,from,to,kind} = g; let x, y, o;
-    if(kind==="move"){ x = from.x+(to.x-from.x)*go; y = from.y+(to.y-from.y)*go; o = from.o+(to.o-from.o)*go; }
-    else if(kind==="out"){ x = from.x; y = from.y; o = from.o*out; }
-    else { x = to.x; y = to.y + 6*(1-come); o = to.o*come; }
+    if(from && to){ x = from.x+(to.x-from.x)*go; y = from.y+(to.y-from.y)*go; o = kind==="move" ? from.o+(to.o-from.o)*go : kind==="leave" ? from.o*out : to.o*come; }
+    else if(kind==="out"){ x = from.x; y = from.y; o = from.o*gone; }
+    else { x = to.x; y = to.y + 6*(1-fresh); o = to.o*fresh; }
     const tr = `translate(${x}px,${y}px)`;   /* write only what changed: most blocks sit still for part of the change */
     if(e._tr!==tr){ e._tr = tr; e.style.transform = tr; if(g.h) g.h.style.transform = tr; }
     if(e._o!==o){ e._o = o; e.style.opacity = o; }
-    if(g.h){ const h = Math.round(45*glow*to.o)/100*o; if(g.h._o!==h){ g.h._o = h; g.h.style.opacity = h; } }   /* up to 45% of the accent, faded with its words */
+    if(g.h){ const h = Math.round(45*(from ? glow : dawn)*to.o)/100*o; if(g.h._o!==h){ g.h._o = h; g.h.style.opacity = h; } }   /* up to 45% of the accent, faded with its words */
   });
   scene.bars.forEach(({e,from,to})=>{
-    const f = from || to, t = to || from, tr = `translateY(${f.y+(t.y-f.y)*go}px)`, o = from && to ? 1 : from ? out : come;
+    const f = from || to, t = to || from, tr = `translateY(${f.y+(t.y-f.y)*go}px)`, o = from && to ? 1 : from ? gone : fresh;
     if(e._tr!==tr){ e._tr = tr; e.style.transform = tr; }
     if(e._o!==o){ e._o = o; e.style.opacity = o; }
   });
@@ -346,6 +404,7 @@ function show(t){   /* draw position T */
     return;
   }
   if(!wrap.classList.contains("moving")){
+    cancelAnimationFrame(tween); tweening = false;   /* a scroll still on its way ends here */
     scrolls = {[day]: view.scrollTop}; view.scrollLeft = 0; scene = null;
     off(body); wrap.classList.add("moving");   /* the code is hidden while moving; a spacer keeps the scroll bar */
   }
@@ -433,6 +492,7 @@ function prepare(){
   const next = ()=>{
     if(wrap.classList.contains("moving") || tweening){ preparing = false; return; }   /* started again when the window comes to rest */
     const d = DAYS.findIndex((_,i)=>!measured[i]); if(d>=0){ measure(d); idle(next); return; }
+    const q = DAYS.findIndex((_,i)=>i<DAYS.length-1 && !paired[i]); if(q>=0){ pairsFor(q); idle(next); return; }
     const c = DAYS.findIndex((_,i)=>!warmed.has(i)); if(c>=0){ warmed.add(c); const el = codeEl(c); classify(el); warmUp(el); idle(next); return; }
     const top = view.scrollTop, wanted = [];
     if(day < DAYS.length-1) wanted.push([day, top, scrollFor(day+1, day, top)]);
