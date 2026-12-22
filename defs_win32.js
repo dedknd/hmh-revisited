@@ -1,4 +1,4 @@
-/* Hover notes for the Windows and C runtime names on the Memory, Threads and GPU pages (not source code).
+/* Hover notes for the Windows and C runtime names on the Memory, Threads, GPU and Platform pages (not source code).
    Checked against Microsoft Learn; the wording is our own. */
 (function(){
   const D = window.DEFS = window.DEFS || {};
@@ -203,8 +203,8 @@
   W("TRUE", "Windows constant", TYPES, `<p>1, for the Windows type <code>BOOL</code>, which is an <code>int</code>.</p>`);
   W("fprintf", "C runtime function", CRT+"fprintf-fprintf-l-fwprintf-fwprintf-l", sig("int fprintf(FILE *stream, const char *format, ...)") + `<p>Writes formatted text to a file stream. The format string says how each further argument is printed: <code>%u</code> an unsigned integer, <code>%f</code> a floating-point number. It returns the number of characters written. The test program writes its results to <code>stderr</code>.</p>`);
   W("printf", "C runtime function", CRT+"printf-printf-l-wprintf-wprintf-l", sig("int printf(const char *format, ...)") + `<p><code>fprintf</code> to <code>stdout</code>: formatted text to standard output.</p>`);
-  W("stderr", "C runtime stream", CRT+"stdin-stdout-stderr", `<p>The standard error stream, a <code>FILE *</code> that every C program has. Console programs write diagnostics there, separate from <code>stdout</code>, so the two can be redirected apart.</p>`);
-  W("stdout", "C runtime stream", CRT+"stdin-stdout-stderr", `<p>The standard output stream, a <code>FILE *</code> that every C program has.</p>`);
+  W("stderr", "C runtime stream", CRT.replace("reference/","")+"stdin-stdout-stderr", `<p>The standard error stream, a <code>FILE *</code> that every C program has. Console programs write diagnostics there, separate from <code>stdout</code>, so the two can be redirected apart.</p>`);
+  W("stdout", "C runtime stream", CRT.replace("reference/","")+"stdin-stdout-stderr", `<p>The standard output stream, a <code>FILE *</code> that every C program has.</p>`);
   W("fabsf", "C runtime function", CRT+"fabs-fabsf-fabsl", sig("float fabsf(float x)") + `<p>The absolute value.</p>`);
   W("cosf", "C runtime function", CRT+"cos-cosf-cosl", sig("float cosf(float x)") + `<p>The cosine. The angle is in radians.</p>`);
   W("sinf", "C runtime function", CRT+"sin-sinf-sinl", sig("float sinf(float x)") + `<p>The sine. The angle is in radians.</p>`);

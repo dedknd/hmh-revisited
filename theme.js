@@ -1,6 +1,6 @@
 /* Top bar and size control shared by the digest pages. */
 (function(){
-  const PAGES = [["index.html","Memory"],["simd.html","SIMD"],["threads.html","Threads"],["gpu.html","GPU"]];
+  const PAGES = [["index.html","Memory"],["simd.html","SIMD"],["threads.html","Threads"],["gpu.html","GPU"],["platform.html","Platform"]];
 
   /* overall size, remembered; 100% is the normal size */
   const STEPS = [80,90,100,110,125,140,160,180,200];
@@ -35,7 +35,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", ()=>{
-    /* the five pages carry the bar in their HTML, so it is there from the first paint; only the size buttons are wired here */
+    /* the pages carry the bar in their HTML, so it is there from the first paint; only the size buttons are wired here */
     const have = document.querySelector("header.topbar");
     if(have){
       const [, out] = sizer(have.querySelector(".sizer"));

@@ -12,14 +12,14 @@
 <script src="theme.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="bar1"><a class="brand" href="index.html"><img class="logo" src="logo-64.png" srcset="logo-64.png 1x, logo-128.png 2x" width="30" height="30" alt="">HANDMADE HERO REVISITED</a><nav><a href="index.html">Memory</a><a href="simd.html">SIMD</a><a href="threads.html">Threads</a><a href="gpu.html" class="cur">GPU</a><span class="sizer"><button type="button" aria-label="Smaller">A−</button><output>100%</output><button type="button" aria-label="Larger">A+</button></span></nav></div>
+<header class="topbar"><div class="bar1"><a class="brand" href="index.html"><img class="logo" src="logo-64.png" srcset="logo-64.png 1x, logo-128.png 2x" width="30" height="30" alt="">HANDMADE HERO REVISITED</a><nav><a href="index.html">Memory</a><a href="simd.html">SIMD</a><a href="threads.html">Threads</a><a href="gpu.html" class="cur">GPU</a><a href="platform.html">Platform</a><span class="sizer"><button type="button" aria-label="Smaller">A−</button><output>100%</output><button type="button" aria-label="Larger">A+</button></span></nav></div>
 <div class="bar2"><a href="index.html">Revisited</a> / GPU</div></header>
 
 <div class="bannerwrap"><div id="banner"><b>Sound is off.</b> Click anywhere on the page once and hover videos will play <b>with sound</b>. (Browsers require one click first.)</div></div>
 
 <div class="page">
 <article id="article">
-  <nav class="threads"><a href="index.html">← Memory</a><a href="simd.html">← SIMD</a><a href="threads.html">← Threads</a><a href="gpu.html">← GPU</a><b>Inside the GPU</b></nav>
+  <nav class="threads"><a href="index.html">← Memory</a><a href="simd.html">← SIMD</a><a href="threads.html">← Threads</a><a href="gpu.html">← GPU</a><b>Inside the GPU</b><a href="platform.html">Platform →</a></nav>
   <div class="eyebrow">Handmade Hero · an addition to the GPU thread</div>
   <h1>Inside the GPU: one sprite, followed to the screen</h1>
   <p class="srcnote"><b>This whole page is an addition by the LLM. It is not in the episodes.</b> Casey’s own introduction to how a GPU works is day 236 <a class="vref" data-day="236" data-t="29:03" data-label="Blackboard: How a GPU core works" href="#">29:03</a>. The hardware facts here come from two Nvidia documents: <a href="https://developer.nvidia.com/content/life-triangle-nvidias-logical-pipeline" target="_blank" rel="noopener">Life of a triangle</a>, an article about the generations before Pascal that describes the logical pipeline, and the <a href="https://docs.nvidia.com/cuda/pascal-tuning-guide/index.html" target="_blank" rel="noopener">Pascal tuning guide</a> for the unit counts of one chip, GP104 (2016, the GeForce 10 series). The diagrams are simplified models. The order in which a real chip schedules work, and the machine instructions a driver produces from a shader, are not in these documents, so the timings below are made up to show the mechanism. Written by Claude Sonnet 5.5 and checked against the two documents by Claude Opus 5.5.</p>
